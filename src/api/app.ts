@@ -1,18 +1,30 @@
-import Fastify, { FastifyHttpOptions } from 'fastify';
+import Fastify, {
+  FastifyHttpOptions,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
-import { orderRoutes } from './routes/orders';
-import { inventoryRoutes } from './routes/inventory';
-import authPlugin from './plugins/auth';
+import { orderRoutes } from './routes/orders.js';
+import { inventoryRoutes } from './routes/inventory.js';
+import authPlugin from './plugins/auth.js';
 import {
   httpRequestDurationSeconds,
   registry,
-} from '../shared/observability/metrics';
-import { loggerOptions } from '../shared/observability/logger';
-import { env } from '../shared/config/env';
-import { prisma } from '../shared/db/prisma';
-import { initTracing } from '../shared/observability/tracing';
+} from '../shared/observability/metrics.js';
+import { loggerOptions } from '../shared/observability/logger.js';
+import { env } from '../shared/config/env.js';
+import { prisma } from '../shared/db/prisma.js';
+import { initTracing } from '../shared/observability/tracing.js';
+import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
+
+/** Constant-time secret comparison (length-guarded for timingSafeEqual). */
+function secretEquals(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 export interface BuildAppOptions {
   logger?: FastifyHttpOptions<never>['logger'];
@@ -33,6 +45,9 @@ export async function buildApp(options: BuildAppOptions = {}) {
   const app = Fastify({
     // 1 MiB request body cap (orders never exceed this).
     bodyLimit: 1_048_576,
+    // Only trust X-Forwarded-For behind a known proxy (TRUST_PROXY=true);
+    // otherwise rate limiting keys on the real socket address.
+    trustProxy: env.TRUST_PROXY,
     logger: options.logger ?? loggerOptions,
   });
 
@@ -74,8 +89,18 @@ export async function buildApp(options: BuildAppOptions = {}) {
     timestamp: new Date().toISOString(),
   }));
 
-  // Prometheus scrape endpoint (public, no auth).
-  app.get('/metrics', async (_request, reply) => {
+  // Prometheus scrape endpoint. Open by default for local scrapes; set
+  // METRICS_TOKEN to require `Authorization: Bearer <token>`.
+  app.get('/metrics', async (request: FastifyRequest, reply: FastifyReply) => {
+    if (env.METRICS_TOKEN) {
+      const provided = request.headers.authorization?.replace(
+        /^Bearer\s+/i,
+        '',
+      );
+      if (!provided || !secretEquals(provided, env.METRICS_TOKEN)) {
+        return reply.code(401).send({ error: 'Unauthorized' });
+      }
+    }
     reply.header('Content-Type', registry.contentType);
     return registry.metrics();
   });
@@ -120,11 +145,14 @@ export async function buildApp(options: BuildAppOptions = {}) {
   // `authenticate`) leak to the root app and are visible to the order routes.
   await app.register(authPlugin);
 
-  // Demo token issuer. In production, exchange real credentials here.
-  // Tokens expire after one hour; the body is validated like every other
-  // route instead of trusting an arbitrary `sub`.
+  // Demo token issuer. In production (SERVICE_ROLE=api), a password must
+  // be configured (DEMO_TOKEN_PASSWORD) and presented — replace this with
+  // real credential verification for actual deployments. Tokens expire
+  // after one hour; the body is validated like every other route instead
+  // of trusting an arbitrary `sub`.
   const tokenRequestSchema = z.object({
     username: z.string().trim().min(1).max(64),
+    password: z.string().min(1).max(256).optional(),
   });
   app.post('/auth/token', async (request, reply) => {
     const parsed = tokenRequestSchema.safeParse(request.body);
@@ -133,6 +161,12 @@ export async function buildApp(options: BuildAppOptions = {}) {
         error: 'Validation failed',
         details: parsed.error.flatten(),
       });
+    }
+    if (
+      env.DEMO_TOKEN_PASSWORD &&
+      !secretEquals(parsed.data.password ?? '', env.DEMO_TOKEN_PASSWORD)
+    ) {
+      return reply.code(401).send({ error: 'Unauthorized' });
     }
     const token = app.jwt.sign(
       { sub: parsed.data.username },

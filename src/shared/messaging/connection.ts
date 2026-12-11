@@ -1,13 +1,13 @@
 import amqp, { ConfirmChannel, RecoveringChannelModel } from 'amqplib';
-import { env } from '../config/env';
-import { logger } from '../observability/logger';
+import { env } from '../config/env.js';
+import { logger } from '../observability/logger.js';
 import {
   CONSUMER_SETTINGS,
   DEAD_LETTER_EXCHANGE_NAME,
   EXCHANGE_NAME,
   QUEUES,
   ROUTING_KEYS,
-} from './constants';
+} from './constants.js';
 
 let connection: RecoveringChannelModel | null = null;
 let channel: ConfirmChannel | null = null;

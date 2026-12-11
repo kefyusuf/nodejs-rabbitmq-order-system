@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ConsumeMessage } from 'amqplib';
-import { Prisma } from '../../generated/prisma/client';
-import { prisma } from '../db/prisma';
+import { Prisma } from '../../generated/prisma/client.js';
+import { prisma } from '../db/prisma.js';
 
 export function getMessageId(message: ConsumeMessage): string {
   if (message.properties.messageId) {
@@ -41,4 +41,22 @@ export async function isAlreadyProcessed(messageId: string): Promise<boolean> {
     where: { messageId },
   });
   return existing !== null;
+}
+
+/**
+ * Retention for the idempotency ledger: rows older than the redelivery
+ * horizon (retries + reconnect replays happen within minutes; the DLQ
+ * inspection window is days) are deleted so the table cannot grow forever.
+ * Returns the number of pruned rows.
+ */
+export const PROCESSED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+export async function pruneProcessedMessages(
+  now: Date = new Date(),
+): Promise<number> {
+  const cutoff = new Date(now.getTime() - PROCESSED_RETENTION_MS);
+  const result = await prisma.processedMessage.deleteMany({
+    where: { createdAt: { lt: cutoff } },
+  });
+  return result.count;
 }

@@ -1,9 +1,9 @@
-import { env } from '../shared/config/env';
-import { disconnectPrisma } from '../shared/db/prisma';
-import { closeMessaging } from '../shared/messaging/connection';
-import { logger } from '../shared/observability/logger';
-import { registerFaultHandlers } from '../shared/process/process';
-import { buildApp } from './app';
+import { env } from '../shared/config/env.js';
+import { disconnectPrisma } from '../shared/db/prisma.js';
+import { closeMessaging } from '../shared/messaging/connection.js';
+import { logger } from '../shared/observability/logger.js';
+import { registerFaultHandlers } from '../shared/process/process.js';
+import { buildApp } from './app.js';
 
 registerFaultHandlers();
 

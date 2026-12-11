@@ -1,8 +1,8 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { createOrderSchema } from '../../shared/types/order';
-import { orderRepository } from '../../shared/repositories/order.repository';
-import { ordersCreatedTotal } from '../../shared/observability/metrics';
+import { createOrderSchema } from '../../shared/types/order.js';
+import { orderRepository } from '../../shared/repositories/order.repository.js';
+import { ordersCreatedTotal } from '../../shared/observability/metrics.js';
 import { trace } from '@opentelemetry/api';
 
 const tracer = trace.getTracer('order-api');

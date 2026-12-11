@@ -1,5 +1,10 @@
-FROM node:22-alpine AS base
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
 WORKDIR /app
+# Standardize on npm 11 (the version that generates the lockfile): npm 10
+# bundled with node:22-alpine re-resolves typescript-eslint's optional
+# @typescript/native nightly peer and rejects the lockfile on `npm ci`.
+# See .github/workflows/ci.yml and engines.npm in package.json.
+RUN npm install --global npm@11
 
 FROM base AS deps
 COPY package.json package-lock.json* ./
@@ -8,13 +13,7 @@ COPY package.json package-lock.json* ./
 COPY prisma ./prisma
 COPY prisma.config.ts ./prisma.config.ts
 # Reproducible install from the lockfile (never float on `npm install`).
-# --legacy-peer-deps: typescript-eslint carries an *optional* peer on the
-# TypeScript 7 nightly (`@typescript/native@>=7.1.0-dev...`), while this
-# repo pins the stable 7.0.2 native compiler in the lockfile. npm 10 (the
-# one bundled with node:22-alpine) re-resolves that peer edge and rejects
-# the lockfile; npm 11 tolerates it. Harmless here: the install is exactly
-# the locked tree, and the runner stage below uses strict `npm ci`.
-RUN npm ci --legacy-peer-deps
+RUN npm ci
 
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
@@ -32,9 +31,7 @@ COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 # Install only production dependencies (prisma is a runtime dep so migrations
 # still work via the entrypoint). This keeps dev tooling out of the image.
-# --legacy-peer-deps for the same typescript-eslint optional-peer reason as
-# the deps stage above (npm 10 validates the full locked tree even here).
-RUN npm ci --omit=dev --legacy-peer-deps \
+RUN npm ci --omit=dev \
   && npx prisma generate
 COPY --from=builder /app/dist ./dist
 COPY docker/entrypoint.sh /entrypoint.sh

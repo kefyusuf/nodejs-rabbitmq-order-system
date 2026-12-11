@@ -1,12 +1,12 @@
 import {
   Prisma,
   OrderStatus as PrismaOrderStatus,
-} from '../../generated/prisma/client';
-import { calculateOrderTotal } from '../domain/order';
-import { prisma } from '../db/prisma';
-import { ROUTING_KEYS } from '../messaging/constants';
-import { CreateOrderInput, OrderStatus } from '../types/order';
-import { OrderRecord, OrderStore } from './OrderStore';
+} from '../../generated/prisma/client.js';
+import { calculateOrderTotal } from '../domain/order.js';
+import { prisma } from '../db/prisma.js';
+import { ROUTING_KEYS } from '../messaging/constants.js';
+import { CreateOrderInput, OrderStatus } from '../types/order.js';
+import { OrderRecord, OrderStore, OutboxEventInput } from './OrderStore.js';
 
 /**
  * Hero-tier persistence on PostgreSQL (Prisma).
@@ -90,5 +90,34 @@ export class PostgresOrderStore implements OrderStore {
       data: { status },
     });
     return mapOrder(order);
+  }
+
+  async updateStatusWithOutbox(
+    id: string,
+    status: OrderStatus,
+    events: OutboxEventInput[],
+  ): Promise<OrderRecord> {
+    // One transaction: status change + saga events land in the outbox
+    // together, so a crash cannot lose the downstream event. Event ids are
+    // deterministic; skipDuplicates makes a redelivered transition a no-op.
+    return prisma.$transaction(async (tx) => {
+      const order = await tx.order.update({
+        where: { id },
+        data: { status },
+      });
+      if (events.length > 0) {
+        await tx.outbox.createMany({
+          data: events.map((event) => ({
+            id: event.messageId,
+            aggregateType: 'order',
+            aggregateId: id,
+            type: event.type,
+            payload: event.payload as Prisma.InputJsonValue,
+          })),
+          skipDuplicates: true,
+        });
+      }
+      return mapOrder(order);
+    });
   }
 }

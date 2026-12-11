@@ -14,7 +14,7 @@
 # ports, so DATABASE_URL / RABBITMQ_URL stay unchanged.
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     container_name: orders-postgres
     environment:
       POSTGRES_USER: postgres
@@ -31,7 +31,7 @@ services:
       retries: 10
 
   rabbitmq:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:3-management-alpine@sha256:606d8c0d6b3c18d1da9afc53bc7cdb2a8d5486df91b5a9830e9e07626c9ae281
     container_name: orders-rabbitmq
     ports:
       - '5673:5672'
@@ -59,6 +59,8 @@ services:
       # Local-only secret (must be 32+ chars and not the env default when
       # NODE_ENV=production — enforced by the env schema).
       JWT_SECRET: local-compose-only-jwt-secret-0123456789
+      SERVICE_ROLE: api
+      DEMO_TOKEN_PASSWORD: local-compose-only-password
       # OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     ports:
       - '8080:3000'

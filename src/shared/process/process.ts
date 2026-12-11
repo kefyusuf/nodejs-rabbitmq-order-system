@@ -1,4 +1,4 @@
-import { logger } from '../observability/logger';
+import { logger } from '../observability/logger.js';
 
 /**
  * Crash-safe defaults: a Node process that hits an uncaught exception or an

@@ -100,10 +100,13 @@ Each work queue (`order.processing`, `inventory.reserve`, `inventory.release`,
 
 ## Reliability & correctness
 
-- **Transactional outbox:** the order and its event are written together. The
-  relay publishes on a **confirm channel** and only marks a row published after
-  the broker acks. Delivery is at-least-once; duplicates are absorbed
-  downstream by consumer idempotency.
+- **Transactional outbox:** the order and its event are written together —
+  and the same holds for the workers' saga events: the order worker writes
+  its status change **and** the resulting events (`order.confirmed`,
+  `inventory.release`, …) in one transaction, as does the inventory worker
+  for its reservation. The relay publishes on a **confirm channel** and only
+  marks a row published after the broker acks. Delivery is at-least-once;
+  duplicates are absorbed downstream by consumer idempotency.
 - **Idempotent consumers:** every worker records processed `messageId`s in a
   `processed_messages` table and skips duplicates — safe against broker
   redeliveries and relay retries. Claims are written **after** successful
@@ -124,13 +127,16 @@ Each work queue (`order.processing`, `inventory.reserve`, `inventory.release`,
 The outbox relay is the only component that publishes to RabbitMQ, and it is
 designed to run as **multiple replicas** safely:
 
-- Each poll runs `SELECT ... FROM "Outbox" WHERE published = false ... FOR UPDATE
-SKIP LOCKED` inside a single transaction. `SKIP LOCKED` lets concurrent
-  replicas each claim a **disjoint** batch of rows, so no two replicas ever
-  publish the same event.
-- An event is marked `published = true` in the **same transaction** that
-  publishes it. If a replica dies after publishing but before committing, the
-  row stays unpublished and is retried — delivery is **at-least-once**.
+- Each poll **claims** a batch in a short transaction: `SELECT ... FROM
+"Outbox" WHERE published = false AND (claimedAt IS NULL OR claimedAt <=
+stale) ... FOR UPDATE SKIP LOCKED`, then stamps `claimedAt` and commits.
+  `SKIP LOCKED` + the claim stamp let concurrent replicas work on
+  **disjoint** batches. Publishing then happens **outside** any transaction,
+  so a slow broker never holds row locks.
+- A row is marked `published = true` only after the broker acks its message.
+  If a replica dies after publishing but before marking, its claim goes
+  stale after 30s and another replica retries the row — delivery is
+  **at-least-once**.
 - Downstream consumers are **idempotent** (they dedupe on `messageId` via the
   `processed_messages` table), so the occasional duplicate from a retry is
   absorbed without side effects.
@@ -144,10 +150,11 @@ docker compose up -d --scale relay=3
 In a Swarm / orchestrator deployment, set a replica count on the `relay`
 service (`deploy.replicas`, shown in `docker-compose.prod.yml`).
 
-Tuning knobs: the poll interval and the `LIMIT` in the relay query (batch size
-per poll), plus `prefetch` on the consumers. Because claim + publish + mark are
-atomic per batch, raising the replica count increases throughput linearly
-without risking double-publishes.
+Tuning knobs: the poll interval, the batch `LIMIT`, the 30s stale-claim
+window, plus `prefetch` on the consumers. Because claims are disjoint and
+consumers dedupe on the deterministic outbox id, raising the replica count
+increases throughput without duplicate side effects. The relay also prunes
+`processed_messages` rows older than 30 days (retention) about hourly.
 
 ## Quick start (Docker)
 
@@ -181,7 +188,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```bash
 curl http://localhost:8080/health
 curl http://localhost:8080/ready          # readiness: database reachable (503 when down)
-curl http://localhost:8080/metrics        # Prometheus scrape endpoint
+curl http://localhost:8080/metrics        # Prometheus scrape endpoint (Bearer METRICS_TOKEN when set)
 ```
 
 ### Get a token
@@ -193,8 +200,13 @@ curl -X POST http://localhost:8080/auth/token \
 # => { "token": "<jwt>", "expiresIn": 3600 }   (tokens expire after 1 hour)
 ```
 
-In this demo the token issuer is open; in production it would exchange real
-credentials. Requests to `POST /orders` and `GET /orders*` must carry the token:
+In local/demo setups the issuer mints a token for any username. Set
+`DEMO_TOKEN_PASSWORD` and the request must also carry
+`"password": "..."` (401 otherwise); in production (`NODE_ENV=production`
+with `SERVICE_ROLE=api`, as in `docker-compose.prod.yml`) the API refuses to
+boot without a strong `JWT_SECRET` **and** a `DEMO_TOKEN_PASSWORD` — swap
+the demo issuer for real credential verification in actual deployments.
+Requests to `POST /orders` and `GET /orders*` must carry the token:
 
 ```bash
 curl -X POST http://localhost:8080/orders \

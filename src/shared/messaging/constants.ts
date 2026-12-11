@@ -1,4 +1,4 @@
-import { env } from '../config/env';
+import { env } from '../config/env.js';
 
 // Sourced from validated env (RABBITMQ_EXCHANGE, default "orders") so the
 // topology follows deployment config instead of a hardcoded name. The DLX

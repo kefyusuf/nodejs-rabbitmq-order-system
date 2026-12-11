@@ -1,8 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import IORedis from 'ioredis';
-import { calculateOrderTotal } from '../domain/order';
-import { CreateOrderInput, OrderStatus } from '../types/order';
-import { OrderRecord, OrderStore } from './OrderStore';
+import type { Redis as RedisInstance } from 'ioredis';
+
+// ioredis ships CJS with `module.exports = Redis`: the default import is the
+// constructor at runtime, but under NodeNext its types describe the module
+// namespace. Bind the typed constructor explicitly (type-only named import
+// is erased, so no runtime named-export lookup happens).
+const RedisCtor = IORedis as unknown as new (url: string) => RedisInstance;
+import { calculateOrderTotal } from '../domain/order.js';
+import { publishMessage } from '../messaging/publisher.js';
+import { CreateOrderInput, OrderStatus } from '../types/order.js';
+import { OrderRecord, OrderStore, OutboxEventInput } from './OrderStore.js';
 
 const INDEX_KEY = 'orders:index';
 const ORDER_KEY = (id: string) => `order:${id}`;
@@ -33,10 +41,10 @@ function deserialize(raw: string | null): OrderRecord | null {
  * state lives in an external store.
  */
 export class RedisOrderStore implements OrderStore {
-  private readonly client: IORedis;
+  private readonly client: RedisInstance;
 
   constructor(url: string) {
-    this.client = new IORedis(url);
+    this.client = new RedisCtor(url);
   }
 
   async create(input: CreateOrderInput): Promise<OrderRecord> {
@@ -87,6 +95,19 @@ export class RedisOrderStore implements OrderStore {
     order.status = status;
     order.updatedAt = new Date();
     await this.client.set(key, serialize(order));
+    return order;
+  }
+
+  async updateStatusWithOutbox(
+    id: string,
+    status: OrderStatus,
+    events: OutboxEventInput[],
+  ): Promise<OrderRecord> {
+    // Demo tier: update then publish directly (see in-memory adapter).
+    const order = await this.updateStatus(id, status);
+    for (const event of events) {
+      await publishMessage(event.type, event.payload, event.messageId);
+    }
     return order;
   }
 }

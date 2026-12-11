@@ -23,39 +23,58 @@ describe('envSchema', () => {
     expect(() => envSchema.parse({ ...base, RABBITMQ_URL: '::bad' })).toThrow();
   });
 
-  it('requires a 32+ character JWT secret in production', () => {
+  const productionApi = {
+    ...base,
+    NODE_ENV: 'production',
+    SERVICE_ROLE: 'api',
+    DEMO_TOKEN_PASSWORD: 'long-enough-password',
+  };
+
+  it('requires a 32+ character JWT secret in production (api only)', () => {
     expect(() =>
-      envSchema.parse({
-        ...base,
-        NODE_ENV: 'production',
-        JWT_SECRET: 'too-short',
-      }),
+      envSchema.parse({ ...productionApi, JWT_SECRET: 'too-short' }),
     ).toThrow();
     expect(() =>
       envSchema.parse({
-        ...base,
-        NODE_ENV: 'production',
+        ...productionApi,
         JWT_SECRET: 'dev-insecure-change-me',
       }),
     ).toThrow();
     expect(
-      envSchema.parse({
-        ...base,
-        NODE_ENV: 'production',
-        JWT_SECRET: 'a'.repeat(32),
-      }).JWT_SECRET,
+      envSchema.parse({ ...productionApi, JWT_SECRET: 'a'.repeat(32) })
+        .JWT_SECRET,
     ).toHaveLength(32);
+    // Workers don't verify JWTs: no secret needed to boot in production.
+    expect(envSchema.parse({ ...base, NODE_ENV: 'production' }).NODE_ENV).toBe(
+      'production',
+    );
+  });
+
+  it('requires DEMO_TOKEN_PASSWORD for the api in production', () => {
+    expect(() =>
+      envSchema.parse({
+        ...productionApi,
+        JWT_SECRET: 'a'.repeat(32),
+        DEMO_TOKEN_PASSWORD: undefined,
+      }),
+    ).toThrow();
   });
 
   it('requires the postgres store in production', () => {
     expect(() =>
       envSchema.parse({
-        ...base,
-        NODE_ENV: 'production',
+        ...productionApi,
         JWT_SECRET: 'a'.repeat(32),
         STORE: 'in-memory',
       }),
     ).toThrow();
+  });
+
+  it('parses TRUST_PROXY explicitly', () => {
+    expect(envSchema.parse({ ...base, TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(
+      true,
+    );
+    expect(envSchema.parse({ ...base }).TRUST_PROXY).toBe(false);
   });
 
   it('requires SMTP_HOST when MAIL_MODE is smtp', () => {

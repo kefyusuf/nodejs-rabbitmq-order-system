@@ -1,33 +1,33 @@
 import { Channel, ConsumeMessage } from 'amqplib';
 import { ZodError } from 'zod';
-import { disconnectPrisma } from '../shared/db/prisma';
-import { closeMessaging, getChannel } from '../shared/messaging/connection';
+import { disconnectPrisma } from '../shared/db/prisma.js';
+import { closeMessaging, getChannel } from '../shared/messaging/connection.js';
 import {
   getMessageId,
   isAlreadyProcessed,
   markProcessed,
-} from '../shared/messaging/idempotency';
+} from '../shared/messaging/idempotency.js';
 import {
   CONSUMER_SETTINGS,
   QUEUES,
   ROUTING_KEYS,
-} from '../shared/messaging/constants';
-import { republishForRetry } from '../shared/messaging/publisher';
+} from '../shared/messaging/constants.js';
+import { republishForRetry } from '../shared/messaging/publisher.js';
 import {
   orderEventsDeadLetteredTotal,
   orderEventsProcessedTotal,
-} from '../shared/observability/metrics';
-import { logger } from '../shared/observability/logger';
-import { initTracing } from '../shared/observability/tracing';
-import { registerFaultHandlers } from '../shared/process/process';
+} from '../shared/observability/metrics.js';
+import { logger } from '../shared/observability/logger.js';
+import { initTracing } from '../shared/observability/tracing.js';
+import { registerFaultHandlers } from '../shared/process/process.js';
 import {
   inventoryReservationFailedEventSchema,
   inventoryReservedEventSchema,
-} from '../shared/types/order';
+} from '../shared/types/order.js';
 import {
   handleInventoryFailed,
   handleInventoryReserved,
-} from './handlers/inventory-events.handler';
+} from './handlers/inventory-events.handler.js';
 
 registerFaultHandlers();
 initTracing('order-worker');

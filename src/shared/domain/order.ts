@@ -1,4 +1,4 @@
-import { OrderItem } from '../types/order';
+import { OrderItem } from '../types/order.js';
 
 /**
  * Orders above this amount are rejected by the processing worker

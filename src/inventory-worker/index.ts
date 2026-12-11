@@ -1,26 +1,26 @@
 import { Channel, ConsumeMessage } from 'amqplib';
-import { disconnectPrisma } from '../shared/db/prisma';
-import { closeMessaging, getChannel } from '../shared/messaging/connection';
+import { disconnectPrisma } from '../shared/db/prisma.js';
+import { closeMessaging, getChannel } from '../shared/messaging/connection.js';
 import {
   getMessageId,
   isAlreadyProcessed,
   markProcessed,
-} from '../shared/messaging/idempotency';
-import { CONSUMER_SETTINGS, QUEUES } from '../shared/messaging/constants';
-import { republishForRetry } from '../shared/messaging/publisher';
-import { logger } from '../shared/observability/logger';
-import { initTracing } from '../shared/observability/tracing';
-import { registerFaultHandlers } from '../shared/process/process';
-import { inventoryRepository } from '../shared/repositories/inventory.repository';
+} from '../shared/messaging/idempotency.js';
+import { CONSUMER_SETTINGS, QUEUES } from '../shared/messaging/constants.js';
+import { republishForRetry } from '../shared/messaging/publisher.js';
+import { logger } from '../shared/observability/logger.js';
+import { initTracing } from '../shared/observability/tracing.js';
+import { registerFaultHandlers } from '../shared/process/process.js';
+import { inventoryRepository } from '../shared/repositories/inventory.repository.js';
 import { ZodError } from 'zod';
 import {
   inventoryReleaseEventSchema,
   orderCreatedEventSchema,
-} from '../shared/types/order';
+} from '../shared/types/order.js';
 import {
   handleOrderCreated,
   handleRelease,
-} from './handlers/inventory.handler';
+} from './handlers/inventory.handler.js';
 
 registerFaultHandlers();
 initTracing('inventory-worker');
