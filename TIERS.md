@@ -14,20 +14,20 @@ version and is where new production-grade work happens.
 
 ## Capability comparison
 
-| Aspect               | Beginner (`v0.1.0`)     | Mid (`v0.2.0`)                            | Hero (`v0.3.0`)                                              |
-| -------------------- | ----------------------- | ----------------------------------------- | ------------------------------------------------------------ |
-| Storage              | In-memory               | Redis adapter                             | PostgreSQL (Prisma) + transactional Outbox                   |
-| Processes            | 1 (`src/server.ts`)     | 3 (api / worker / notification)           | 4+ (api / worker / notification / **relay**)                 |
-| Order persistence    | Memory only             | Redis                                     | PostgreSQL (durable, migrated)                               |
-| Event publishing     | Direct publish on write | Direct publish on write                   | **Outbox relay** (at-least-once, broker-safe)                |
-| Consumer idempotency | —                       | —                                         | **Yes** (`processed_messages` dedupe)                        |
-| RabbitMQ topology    | exchange + queue        | + retry queue + DLQ + DLX + notifications | Same as mid                                                  |
-| Retries / DLQ        | —                       | Yes (3 retries, 5s delay)                 | Yes                                                          |
-| Reconnect            | Basic                   | amqplib `recovery: true`                  | amqplib `recovery: true`                                     |
-| Auth                 | —                       | —                                         | **JWT** (`/auth/token` + `authenticate`)                     |
-| Tracing              | —                       | —                                         | **OpenTelemetry** (opt-in via `OTEL_EXPORTER_OTLP_ENDPOINT`) |
-| Metrics              | —                       | —                                         | **Prometheus** at `GET /metrics`                             |
-| Tests                | 18 Vitest unit tests    | 18 Vitest unit tests                      | 18 Vitest unit tests                                         |
+| Aspect               | Beginner (`v0.1.0`)     | Mid (`v0.2.0`)                            | Hero (`v0.3.0`)                                                           |
+| -------------------- | ----------------------- | ----------------------------------------- | ------------------------------------------------------------------------- |
+| Storage              | In-memory               | Redis adapter                             | PostgreSQL (Prisma) + transactional Outbox                                |
+| Processes            | 1 (`src/server.ts`)     | 3 (api / worker / notification)           | 5 (api / worker / inventory / notification / **relay**)                   |
+| Order persistence    | Memory only             | Redis                                     | PostgreSQL (durable, migrated)                                            |
+| Event publishing     | Direct publish on write | Direct publish on write                   | **Transactional outbox** for API + all saga events (relay, at-least-once) |
+| Consumer idempotency | —                       | —                                         | **Yes** (`processed_messages` dedupe)                                     |
+| RabbitMQ topology    | exchange + queue        | + retry queue + DLQ + DLX + notifications | Same as mid                                                               |
+| Retries / DLQ        | —                       | Yes (3 retries, 5s delay)                 | Yes                                                                       |
+| Reconnect            | Basic                   | amqplib `recovery: true`                  | amqplib `recovery: true`                                                  |
+| Auth                 | —                       | —                                         | **JWT** (`/auth/token` + `authenticate`)                                  |
+| Tracing              | —                       | —                                         | **OpenTelemetry** (opt-in via `OTEL_EXPORTER_OTLP_ENDPOINT`)              |
+| Metrics              | —                       | —                                         | **Prometheus** at `GET /metrics`                                          |
+| Tests                | 18 Vitest unit tests    | 18 Vitest unit tests                      | 54 Vitest unit tests + 3 Testcontainers e2e                               |
 
 ## Running a specific tier
 
