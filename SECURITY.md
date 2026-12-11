@@ -39,5 +39,9 @@ Include:
 - Demo credentials and placeholder secrets in `.env.example` / compose files
   are intentional and **not** vulnerabilities by themselves — but reports about
   unsafe defaults that would affect a real deployment are welcome.
+- The production API (`SERVICE_ROLE=api`, `NODE_ENV=production`) fail-fast
+  requires a 32+ character `JWT_SECRET` and a `DEMO_TOKEN_PASSWORD` for the
+  demo token issuer, and `STORE=postgres`; `/metrics` can be bearer-protected
+  with `METRICS_TOKEN`. Reports that bypass any of these gates are in scope.
 - Dependency advisories are tracked via Dependabot and `npm audit`; please
   still report anything with a realistic exploit path in _this_ codebase.

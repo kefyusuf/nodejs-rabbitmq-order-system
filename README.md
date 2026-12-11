@@ -46,18 +46,20 @@ next one. The order is only `CONFIRMED` after stock has actually been reserved.
    published. This is the **transactional outbox** pattern: the event is never
    lost even if the broker is down at write time.
 3. The **inventory worker** consumes `order.created` from `inventory.reserve`,
-   reserves the requested stock (`FOR UPDATE` row locks, idempotent), and
-   publishes `inventory.reserved` or — if anything is out of stock —
-   `inventory.reservation.failed`.
+   reserves the requested stock (`FOR UPDATE` row locks, idempotent) and
+   enqueues `inventory.reserved` in the Outbox **inside the reservation
+   transaction** — or `inventory.reservation.failed` if anything is out of
+   stock. The relay publishes either event.
 4. The **order worker** consumes the inventory outcome from `order.processing`
    (one message at a time via prefetch). On `inventory.reserved` it simulates
    processing and applies the business rule: totals above 10,000 are `FAILED`,
    everything else is `CONFIRMED`. It deduplicates redeliveries via a
    `processed_messages` table (**idempotent consumer**).
-5. The worker publishes `order.confirmed` or `order.failed`. If the business
-   rule rejects an order whose stock was already reserved, it first publishes
-   `inventory.release` so the inventory worker returns the stock
-   (saga compensation).
+5. The worker writes the new status **and** its events (`order.confirmed`,
+   or `inventory.release` + `order.failed`) in one transaction via the
+   transactional outbox; the relay publishes them. If the business rule
+   rejects an order whose stock was already reserved, the release event
+   makes the inventory worker return the stock (saga compensation).
 6. The **notification worker** consumes `order.confirmed`/`order.failed` and
    sends a simulated customer email.
 7. Clients poll `GET /orders/{id}` (JWT required) to observe the status transition.
@@ -71,6 +73,7 @@ next one. The order is only `CONFIRMED` after stock has actually been reserved.
 | **inventory**    | —               | Consumer — reserve/release stock (saga step)         |
 | **notification** | —               | Consumer — react to processed orders                 |
 | **relay**        | —               | Outbox → RabbitMQ publisher                          |
+| **migrate**      | —               | One-shot job — applies Prisma migrations, then exits |
 | **postgres**     | 5432 (5433 dev) | Order database + Outbox + Inventory (Prisma)         |
 | **rabbitmq**     | 5672 / 15672    | Message broker + Management UI (guest/guest)         |
 
@@ -119,8 +122,9 @@ Each work queue (`order.processing`, `inventory.reserve`, `inventory.release`,
   message cannot flood the process.
 - **Reconnect:** amqplib's built-in `recovery: true` re-establishes consumers
   and publishers automatically after a broker outage.
-- **Observability:** Prometheus metrics are exposed at `GET /metrics`; optional
-  OpenTelemetry tracing activates when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+- **Observability:** Prometheus metrics are exposed at `GET /metrics`
+  (optionally bearer-protected via `METRICS_TOKEN`); optional OpenTelemetry
+  tracing activates when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 
 ## Scaling the relay horizontally
 
@@ -244,9 +248,10 @@ curl http://localhost:8080/inventory/prod-1     # single product (404 if unknown
 ## Local development (without full Docker)
 
 Use Node.js 22.22 or later in the 22.x release line, Node.js 24.x, or Node.js
-26 or later. Node.js 22 is recommended to match CI and the Docker images.
-The minimum version covers both Vitest 5 and the Testcontainers end-to-end
-test harness.
+26 or later, with **npm ≥ 11** (`npm install --global npm@11` — Node 22
+bundles npm 10, which rejects the lockfile). Node.js 22 is recommended to
+match CI and the Docker images. The minimum version covers both Vitest 5
+and the Testcontainers end-to-end test harness.
 
 Start only the infrastructure, then run the services on your host. Use the
 shifted host ports (or change them back to standard) as needed.
@@ -265,9 +270,10 @@ npm run dev:notification    # terminal 4
 npm run dev:relay           # terminal 5 (outbox -> RabbitMQ)
 ```
 
-Set `JWT_SECRET` in `.env` (any non-empty value other than
-`dev-insecure-change-me` when `NODE_ENV=production`). For tracing, set
-`OTEL_EXPORTER_OTLP_ENDPOINT`.
+For a production API (`NODE_ENV=production` with `SERVICE_ROLE=api`, as in
+`docker-compose.prod.yml`), set a `JWT_SECRET` of at least 32 characters
+and a `DEMO_TOKEN_PASSWORD` — the API refuses to boot without them. Workers
+do not need either. For tracing, set `OTEL_EXPORTER_OTLP_ENDPOINT`.
 The notification worker sends email via Nodemailer: `MAIL_MODE` is `console`
 (logs only, default) and can be switched to `smtp` or `resend` with the
 relevant credentials — see `.env.example`.
@@ -283,6 +289,7 @@ This follows the [TypeScript side-by-side migration guidance](https://devblogs.m
 npm test            # Vitest unit tests (domain, schemas, handler, routes)
 npm run lint        # ESLint
 npm run format:check
+npm run typecheck   # tsc --noEmit
 npm run build       # TypeScript -> dist/
 ```
 
@@ -322,6 +329,7 @@ src/
 tests/                    # Vitest tests mirroring src/
 prisma/                   # Schema and migrations
 docker/                   # Entrypoint scripts
+Dockerfile.migrate        # One-shot migration job image (compose `migrate` service)
 ```
 
 ## Scripts
@@ -336,6 +344,7 @@ docker/                   # Entrypoint scripts
 | `npm test`                 | Run unit tests                        |
 | `npm run test:e2e`         | End-to-end tests (Testcontainers)     |
 | `npm run lint`             | ESLint                                |
+| `npm run typecheck`        | Type-check only (`tsc --noEmit`)      |
 | `npm run build`            | Compile TypeScript                    |
 | `npm run db:migrate:dev`   | Create/apply migrations (development) |
 | `npm run docker:up`        | Start all Docker services             |
