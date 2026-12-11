@@ -1,12 +1,12 @@
 import {
   Prisma,
   OrderStatus as PrismaOrderStatus,
-} from '../../generated/prisma/client';
-import { calculateOrderTotal } from '../domain/order';
-import { prisma } from '../db/prisma';
-import { ROUTING_KEYS } from '../messaging/constants';
-import { CreateOrderInput, OrderStatus } from '../types/order';
-import { OrderRecord, OrderStore, OutboxEventInput } from './OrderStore';
+} from '../../generated/prisma/client.js';
+import { calculateOrderTotal } from '../domain/order.js';
+import { prisma } from '../db/prisma.js';
+import { ROUTING_KEYS } from '../messaging/constants.js';
+import { CreateOrderInput, OrderStatus } from '../types/order.js';
+import { OrderRecord, OrderStore, OutboxEventInput } from './OrderStore.js';
 
 /**
  * Hero-tier persistence on PostgreSQL (Prisma).

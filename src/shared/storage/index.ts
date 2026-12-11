@@ -1,8 +1,8 @@
-import { env } from '../config/env';
-import type { OrderStore } from './OrderStore';
-import { InMemoryOrderStore } from './in-memory';
-import { RedisOrderStore } from './redis';
-import { PostgresOrderStore } from './postgres';
+import { env } from '../config/env.js';
+import type { OrderStore } from './OrderStore.js';
+import { InMemoryOrderStore } from './in-memory.js';
+import { RedisOrderStore } from './redis.js';
+import { PostgresOrderStore } from './postgres.js';
 
 /**
  * Selects the adapter based on the STORE env value.
@@ -25,4 +25,4 @@ export function createOrderStore(): OrderStore {
 
 export const orderStore: OrderStore = createOrderStore();
 
-export type { OrderRecord, OrderStore } from './OrderStore';
+export type { OrderRecord, OrderStore } from './OrderStore.js';

@@ -1,6 +1,7 @@
 {
   "name": "nodejs-rabbitmq-order-system",
   "version": "1.0.0",
+  "type": "module",
   "description": "Event-driven order system with Fastify, RabbitMQ and PostgreSQL (transactional outbox, saga, idempotent consumers)",
   "main": "dist/api/index.js",
   "repository": {

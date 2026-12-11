@@ -1,4 +1,4 @@
-import { CreateOrderInput, OrderItem, OrderStatus } from '../types/order';
+import { CreateOrderInput, OrderItem, OrderStatus } from '../types/order.js';
 
 /**
  * Storage-agnostic order persistence contract.

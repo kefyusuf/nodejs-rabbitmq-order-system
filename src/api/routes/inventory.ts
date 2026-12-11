@@ -1,6 +1,6 @@
 import { FastifyInstance } from 'fastify';
-import { inventoryRepository } from '../../shared/repositories/inventory.repository';
-import { inventoryItemsReadTotal } from '../../shared/observability/metrics';
+import { inventoryRepository } from '../../shared/repositories/inventory.repository.js';
+import { inventoryItemsReadTotal } from '../../shared/observability/metrics.js';
 
 export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
   // Read model: current stock levels. Public by design (no auth) — see README.

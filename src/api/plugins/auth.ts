@@ -1,7 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fastifyJwt from '@fastify/jwt';
 import fp from 'fastify-plugin';
-import { env } from '../../shared/config/env';
+import { env } from '../../shared/config/env.js';
 
 /**
  * Registers @fastify/jwt and a reusable `authenticate` decorator.

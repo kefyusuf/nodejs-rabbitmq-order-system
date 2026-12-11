@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ConsumeMessage } from 'amqplib';
-import { Prisma } from '../../generated/prisma/client';
-import { prisma } from '../db/prisma';
+import { Prisma } from '../../generated/prisma/client.js';
+import { prisma } from '../db/prisma.js';
 
 export function getMessageId(message: ConsumeMessage): string {
   if (message.properties.messageId) {

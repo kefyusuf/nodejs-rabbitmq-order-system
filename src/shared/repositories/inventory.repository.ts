@@ -1,12 +1,12 @@
-import { Prisma, type InventoryItem } from '../../generated/prisma/client';
-import { prisma } from '../db/prisma';
-import { ROUTING_KEYS } from '../messaging/constants';
-import { logger } from '../observability/logger';
+import { Prisma, type InventoryItem } from '../../generated/prisma/client.js';
+import { prisma } from '../db/prisma.js';
+import { ROUTING_KEYS } from '../messaging/constants.js';
+import { logger } from '../observability/logger.js';
 import {
   InventoryReservationFailedEvent,
   InventoryReservedEvent,
   OrderItem,
-} from '../types/order';
+} from '../types/order.js';
 
 export class InsufficientStockError extends Error {
   constructor(

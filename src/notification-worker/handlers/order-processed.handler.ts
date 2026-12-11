@@ -1,6 +1,6 @@
-import { OrderProcessedEvent } from '../../shared/types/order';
-import { env } from '../../shared/config/env';
-import { mailer } from '../../shared/mailer';
+import { OrderProcessedEvent } from '../../shared/types/order.js';
+import { env } from '../../shared/config/env.js';
+import { mailer } from '../../shared/mailer/index.js';
 
 /**
  * Sends the customer notification email for a processed order. Uses a real

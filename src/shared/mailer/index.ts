@@ -1,6 +1,6 @@
 import nodemailer, { type Transporter } from 'nodemailer';
-import { env } from '../config/env';
-import { logger } from '../observability/logger';
+import { env } from '../config/env.js';
+import { logger } from '../observability/logger.js';
 
 export interface MailMessage {
   to: string;

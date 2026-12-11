@@ -1,12 +1,12 @@
-import { closeMessaging, getChannel } from '../shared/messaging/connection';
-import { orderEventsPublishedTotal } from '../shared/observability/metrics';
-import { logger } from '../shared/observability/logger';
-import { prisma } from '../shared/db/prisma';
-import { publishMessage } from '../shared/messaging/publisher';
-import { pruneProcessedMessages } from '../shared/messaging/idempotency';
-import { initTracing } from '../shared/observability/tracing';
-import { registerFaultHandlers } from '../shared/process/process';
-import { Prisma } from '../generated/prisma/client';
+import { closeMessaging, getChannel } from '../shared/messaging/connection.js';
+import { orderEventsPublishedTotal } from '../shared/observability/metrics.js';
+import { logger } from '../shared/observability/logger.js';
+import { prisma } from '../shared/db/prisma.js';
+import { publishMessage } from '../shared/messaging/publisher.js';
+import { pruneProcessedMessages } from '../shared/messaging/idempotency.js';
+import { initTracing } from '../shared/observability/tracing.js';
+import { registerFaultHandlers } from '../shared/process/process.js';
+import { Prisma } from '../generated/prisma/client.js';
 
 registerFaultHandlers();
 initTracing('order-outbox-relay');

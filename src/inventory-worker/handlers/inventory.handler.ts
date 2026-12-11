@@ -2,14 +2,14 @@ import {
   inventoryRepository,
   InsufficientStockError,
   UnknownSkuError,
-} from '../../shared/repositories/inventory.repository';
+} from '../../shared/repositories/inventory.repository.js';
 import {
   InventoryReleaseEvent,
   InventoryReservationFailedEvent,
   InventoryReservedEvent,
   OrderCreatedEvent,
-} from '../../shared/types/order';
-import { logger } from '../../shared/observability/logger';
+} from '../../shared/types/order.js';
+import { logger } from '../../shared/observability/logger.js';
 import { trace } from '@opentelemetry/api';
 
 const tracer = trace.getTracer('inventory-worker');

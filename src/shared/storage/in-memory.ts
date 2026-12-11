@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { calculateOrderTotal } from '../domain/order';
-import { publishMessage } from '../messaging/publisher';
-import { CreateOrderInput, OrderStatus } from '../types/order';
-import { OrderRecord, OrderStore, OutboxEventInput } from './OrderStore';
+import { calculateOrderTotal } from '../domain/order.js';
+import { publishMessage } from '../messaging/publisher.js';
+import { CreateOrderInput, OrderStatus } from '../types/order.js';
+import { OrderRecord, OrderStore, OutboxEventInput } from './OrderStore.js';
 
 function clone(order: OrderRecord): OrderRecord {
   return {

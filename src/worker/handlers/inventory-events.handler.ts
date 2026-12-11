@@ -2,12 +2,12 @@ import {
   InventoryReservedEvent,
   InventoryReservationFailedEvent,
   OrderProcessedEvent,
-} from '../../shared/types/order';
-import { resolveOrderStatus } from '../../shared/domain/order';
-import { orderRepository } from '../../shared/repositories/order.repository';
-import { OutboxEventInput } from '../../shared/storage/OrderStore';
-import { ROUTING_KEYS } from '../../shared/messaging/constants';
-import { logger } from '../../shared/observability/logger';
+} from '../../shared/types/order.js';
+import { resolveOrderStatus } from '../../shared/domain/order.js';
+import { orderRepository } from '../../shared/repositories/order.repository.js';
+import { OutboxEventInput } from '../../shared/storage/OrderStore.js';
+import { ROUTING_KEYS } from '../../shared/messaging/constants.js';
+import { logger } from '../../shared/observability/logger.js';
 import { trace } from '@opentelemetry/api';
 
 const PROCESSING_DELAY_MS = 1500;

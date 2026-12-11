@@ -5,17 +5,17 @@ import Fastify, {
 } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
-import { orderRoutes } from './routes/orders';
-import { inventoryRoutes } from './routes/inventory';
-import authPlugin from './plugins/auth';
+import { orderRoutes } from './routes/orders.js';
+import { inventoryRoutes } from './routes/inventory.js';
+import authPlugin from './plugins/auth.js';
 import {
   httpRequestDurationSeconds,
   registry,
-} from '../shared/observability/metrics';
-import { loggerOptions } from '../shared/observability/logger';
-import { env } from '../shared/config/env';
-import { prisma } from '../shared/db/prisma';
-import { initTracing } from '../shared/observability/tracing';
+} from '../shared/observability/metrics.js';
+import { loggerOptions } from '../shared/observability/logger.js';
+import { env } from '../shared/config/env.js';
+import { prisma } from '../shared/db/prisma.js';
+import { initTracing } from '../shared/observability/tracing.js';
 import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 

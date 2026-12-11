@@ -1,7 +1,7 @@
 import { trace } from '@opentelemetry/api';
 import { ConfirmChannel, Options } from 'amqplib';
-import { getChannel } from './connection';
-import { EXCHANGE_NAME } from './constants';
+import { getChannel } from './connection.js';
+import { EXCHANGE_NAME } from './constants.js';
 
 const tracer = trace.getTracer('order-messaging');
 
@@ -44,7 +44,7 @@ export async function publishMessage(
         // so consumers discriminate on `properties.type`, not the field.
         type: routingKey,
         persistent: true,
-        messageId,
+        ...(messageId !== undefined ? { messageId } : {}),
       });
 
       span.setAttribute('messaging.system', 'rabbitmq');
@@ -88,16 +88,21 @@ export async function republishForRetry(
   retryHeader: string,
   retryCount: number,
 ): Promise<void> {
-  await publishToQueue(retryQueue, content, {
+  // exactOptionalPropertyTypes: only set publish options that are defined.
+  const options: Options.Publish = {
     contentType: properties.contentType ?? 'application/json',
     persistent: true,
-    messageId: properties.messageId,
-    correlationId: properties.correlationId,
-    timestamp: properties.timestamp,
-    type: properties.type,
     headers: {
       ...properties.headers,
       [retryHeader]: retryCount,
     },
-  });
+  };
+  if (properties.messageId !== undefined)
+    options.messageId = properties.messageId;
+  if (properties.correlationId !== undefined)
+    options.correlationId = properties.correlationId;
+  if (properties.timestamp !== undefined)
+    options.timestamp = properties.timestamp;
+  if (properties.type !== undefined) options.type = properties.type;
+  await publishToQueue(retryQueue, content, options);
 }
