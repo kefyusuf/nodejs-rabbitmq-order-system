@@ -4,6 +4,7 @@ vi.mock('../../../src/shared/repositories/inventory.repository', () => ({
   inventoryRepository: {
     reserve: vi.fn(),
     release: vi.fn(),
+    enqueueReservationFailed: vi.fn(),
   },
   InsufficientStockError: class extends Error {
     constructor(
@@ -21,16 +22,11 @@ vi.mock('../../../src/shared/repositories/inventory.repository', () => ({
   },
 }));
 
-vi.mock('../../../src/shared/messaging/publisher', () => ({
-  publishMessage: vi.fn(),
-}));
-
 import {
   inventoryRepository,
   InsufficientStockError,
   UnknownSkuError,
 } from '../../../src/shared/repositories/inventory.repository';
-import { publishMessage } from '../../../src/shared/messaging/publisher';
 import {
   handleOrderCreated,
   handleRelease,
@@ -42,7 +38,9 @@ import {
 
 const mockedReserve = vi.mocked(inventoryRepository.reserve);
 const mockedRelease = vi.mocked(inventoryRepository.release);
-const mockedPublish = vi.mocked(publishMessage);
+const mockedEnqueueFailed = vi.mocked(
+  inventoryRepository.enqueueReservationFailed,
+);
 
 const items = [
   { productId: 'prod-1', name: 'Keyboard', quantity: 2, unitPrice: 500 },
@@ -63,47 +61,44 @@ describe('inventory worker handlers', () => {
     vi.clearAllMocks();
     mockedReserve.mockResolvedValue('reserved');
     mockedRelease.mockResolvedValue(undefined);
-    mockedPublish.mockResolvedValue(undefined);
+    mockedEnqueueFailed.mockResolvedValue(undefined);
   });
 
-  it('reserves stock and publishes inventory.reserved', async () => {
+  it('reserves stock with the reserved event enqueued in the same transaction', async () => {
     await handleOrderCreated(orderCreated());
 
-    expect(mockedReserve).toHaveBeenCalledWith('order-1', items);
-    expect(mockedPublish).toHaveBeenCalledWith(
-      'inventory.reserved',
-      expect.objectContaining({ orderId: 'order-1' }),
-      'inventory.reserved:order-1',
+    expect(mockedReserve).toHaveBeenCalledWith(
+      'order-1',
+      items,
+      expect.objectContaining({ orderId: 'order-1', totalAmount: 1000 }),
     );
+    expect(mockedEnqueueFailed).not.toHaveBeenCalled();
   });
 
-  it('publishes inventory.reservation.failed when stock is insufficient', async () => {
+  it('enqueues inventory.reservation.failed when stock is insufficient', async () => {
     mockedReserve.mockRejectedValue(new InsufficientStockError('prod-1', 2, 0));
 
     await handleOrderCreated(orderCreated());
 
-    expect(mockedPublish).toHaveBeenCalledWith(
-      'inventory.reservation.failed',
+    expect(mockedEnqueueFailed).toHaveBeenCalledWith(
       expect.objectContaining({
         orderId: 'order-1',
         reason: expect.any(String),
+        items,
       }),
-      'inventory.reservation.failed:order-1',
     );
   });
 
-  it('publishes inventory.reservation.failed for unknown SKUs', async () => {
+  it('enqueues inventory.reservation.failed for unknown SKUs', async () => {
     mockedReserve.mockRejectedValue(new UnknownSkuError('prod-unknown'));
 
     await handleOrderCreated(orderCreated());
 
-    expect(mockedPublish).toHaveBeenCalledWith(
-      'inventory.reservation.failed',
+    expect(mockedEnqueueFailed).toHaveBeenCalledWith(
       expect.objectContaining({
         orderId: 'order-1',
         reason: expect.stringContaining('prod-unknown'),
       }),
-      'inventory.reservation.failed:order-1',
     );
   });
 
@@ -111,7 +106,7 @@ describe('inventory worker handlers', () => {
     mockedReserve.mockRejectedValue(new Error('db down'));
 
     await expect(handleOrderCreated(orderCreated())).rejects.toThrow('db down');
-    expect(mockedPublish).not.toHaveBeenCalled();
+    expect(mockedEnqueueFailed).not.toHaveBeenCalled();
   });
 
   it('releases stock on a release event', async () => {

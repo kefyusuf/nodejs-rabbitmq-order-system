@@ -1,7 +1,12 @@
 import { Prisma, type InventoryItem } from '../../generated/prisma/client';
 import { prisma } from '../db/prisma';
+import { ROUTING_KEYS } from '../messaging/constants';
 import { logger } from '../observability/logger';
-import { OrderItem } from '../types/order';
+import {
+  InventoryReservationFailedEvent,
+  InventoryReservedEvent,
+  OrderItem,
+} from '../types/order';
 
 export class InsufficientStockError extends Error {
   constructor(
@@ -76,13 +81,34 @@ export const inventoryRepository = {
   async reserve(
     orderId: string,
     items: OrderItem[],
+    reservedEvent?: InventoryReservedEvent,
   ): Promise<'reserved' | 'already-reserved'> {
     const lines = toLines(items);
     return prisma.$transaction(async (tx) => {
+      const enqueueReserved = async (): Promise<void> => {
+        if (!reservedEvent) return;
+        // Same transaction as the reservation: the relay publishes the
+        // event at-least-once, so a crash after commit cannot lose it.
+        // skipDuplicates keeps a redelivered reserve idempotent.
+        await tx.outbox.createMany({
+          data: [
+            {
+              id: `inventory.reserved:${orderId}`,
+              aggregateType: 'order',
+              aggregateId: orderId,
+              type: ROUTING_KEYS.INVENTORY_RESERVED,
+              payload: reservedEvent as unknown as Prisma.InputJsonValue,
+            },
+          ],
+          skipDuplicates: true,
+        });
+      };
+
       const existing = await tx.inventoryReservation.findUnique({
         where: { orderId },
       });
       if (existing) {
+        await enqueueReserved();
         return 'already-reserved' as const;
       }
 
@@ -120,7 +146,30 @@ export const inventoryRepository = {
       }
 
       await tx.inventoryReservation.create({ data: { orderId } });
+      await enqueueReserved();
       return 'reserved' as const;
+    });
+  },
+
+  /**
+   * Enqueue the reservation-failed saga event in the outbox (single insert,
+   * so it is atomic by construction; the relay publishes at-least-once and
+   * the deterministic id dedupes redeliveries).
+   */
+  async enqueueReservationFailed(
+    event: InventoryReservationFailedEvent,
+  ): Promise<void> {
+    await prisma.outbox.createMany({
+      data: [
+        {
+          id: `inventory.reservation.failed:${event.orderId}`,
+          aggregateType: 'order',
+          aggregateId: event.orderId,
+          type: ROUTING_KEYS.INVENTORY_RESERVATION_FAILED,
+          payload: event as unknown as Prisma.InputJsonValue,
+        },
+      ],
+      skipDuplicates: true,
     });
   },
 

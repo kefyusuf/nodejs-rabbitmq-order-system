@@ -1,5 +1,3 @@
-import { publishMessage } from '../../shared/messaging/publisher';
-import { ROUTING_KEYS } from '../../shared/messaging/constants';
 import {
   inventoryRepository,
   InsufficientStockError,
@@ -17,10 +15,13 @@ import { trace } from '@opentelemetry/api';
 const tracer = trace.getTracer('inventory-worker');
 
 /**
- * Reserve stock for a newly created order. On success publishes
- * `inventory.reserved`; on insufficient stock (or unknown SKU) publishes
- * `inventory.reservation.failed` so the order can be marked FAILED.
- * Transient infrastructure errors are rethrown so the consumer can retry.
+ * Reserve stock for a newly created order. The `inventory.reserved` event is
+ * enqueued in the outbox inside the reservation transaction (see
+ * `inventoryRepository.reserve`), so the relay publishes it at-least-once
+ * even if this process dies right after committing. Business failures
+ * (insufficient stock / unknown SKU) enqueue `inventory.reservation.failed`
+ * the same way. Transient infrastructure errors are rethrown so the
+ * consumer can retry.
  */
 export async function handleOrderCreated(
   event: OrderCreatedEvent,
@@ -28,21 +29,21 @@ export async function handleOrderCreated(
   await tracer.startActiveSpan('reserveStock', async (span) => {
     span.setAttribute('order.id', event.orderId);
     try {
-      await inventoryRepository.reserve(event.orderId, event.items);
-
       const reserved: InventoryReservedEvent = {
         orderId: event.orderId,
         customerName: event.customerName,
         totalAmount: event.totalAmount,
         items: event.items,
       };
-      // Stable id so a retried publish is deduped downstream.
-      await publishMessage(
-        ROUTING_KEYS.INVENTORY_RESERVED,
+      const result = await inventoryRepository.reserve(
+        event.orderId,
+        event.items,
         reserved,
-        `inventory.reserved:${event.orderId}`,
       );
-      logger.info({ orderId: event.orderId }, 'Reserved stock for order');
+      logger.info(
+        { orderId: event.orderId, result },
+        'Reserved stock for order',
+      );
     } catch (error) {
       const isBusinessFailure =
         error instanceof InsufficientStockError ||
@@ -59,11 +60,7 @@ export async function handleOrderCreated(
         reason,
         items: event.items,
       };
-      await publishMessage(
-        ROUTING_KEYS.INVENTORY_RESERVATION_FAILED,
-        failed,
-        `inventory.reservation.failed:${event.orderId}`,
-      );
+      await inventoryRepository.enqueueReservationFailed(failed);
       logger.warn(
         { orderId: event.orderId, reason },
         'Stock reservation failed for order',

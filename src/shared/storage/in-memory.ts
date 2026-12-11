@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { calculateOrderTotal } from '../domain/order';
+import { publishMessage } from '../messaging/publisher';
 import { CreateOrderInput, OrderStatus } from '../types/order';
-import { OrderRecord, OrderStore } from './OrderStore';
+import { OrderRecord, OrderStore, OutboxEventInput } from './OrderStore';
 
 function clone(order: OrderRecord): OrderRecord {
   return {
@@ -53,5 +54,19 @@ export class InMemoryOrderStore implements OrderStore {
     order.status = status;
     order.updatedAt = new Date();
     return clone(order);
+  }
+
+  async updateStatusWithOutbox(
+    id: string,
+    status: OrderStatus,
+    events: OutboxEventInput[],
+  ): Promise<OrderRecord> {
+    // Demo tier: no transactional store, so update then publish directly
+    // (the Postgres adapter — enforced in production — is atomic).
+    const order = await this.updateStatus(id, status);
+    for (const event of events) {
+      await publishMessage(event.type, event.payload, event.messageId);
+    }
+    return order;
   }
 }

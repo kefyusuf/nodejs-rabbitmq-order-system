@@ -27,14 +27,18 @@ model Order {
 
 // Transactional outbox: order + event are written in one DB transaction,
 // then a relay publishes the event to RabbitMQ (at-least-once delivery).
+// `claimedAt` is the relay's short-lived claim staging timestamp: a row is
+// claimable while published=false and claimedAt is null or stale (relay
+// crashed after claiming), which keeps broker I/O outside the claim tx.
 model Outbox {
-  id            String   @id @default(uuid())
+  id            String    @id @default(uuid())
   aggregateType String
   aggregateId   String
   type          String
   payload       Json
-  published     Boolean  @default(false)
-  createdAt     DateTime @default(now())
+  published     Boolean   @default(false)
+  claimedAt     DateTime?
+  createdAt     DateTime  @default(now())
 
   @@index([published, createdAt])
 }

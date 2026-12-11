@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import IORedis from 'ioredis';
 import { calculateOrderTotal } from '../domain/order';
+import { publishMessage } from '../messaging/publisher';
 import { CreateOrderInput, OrderStatus } from '../types/order';
-import { OrderRecord, OrderStore } from './OrderStore';
+import { OrderRecord, OrderStore, OutboxEventInput } from './OrderStore';
 
 const INDEX_KEY = 'orders:index';
 const ORDER_KEY = (id: string) => `order:${id}`;
@@ -87,6 +88,19 @@ export class RedisOrderStore implements OrderStore {
     order.status = status;
     order.updatedAt = new Date();
     await this.client.set(key, serialize(order));
+    return order;
+  }
+
+  async updateStatusWithOutbox(
+    id: string,
+    status: OrderStatus,
+    events: OutboxEventInput[],
+  ): Promise<OrderRecord> {
+    // Demo tier: update then publish directly (see in-memory adapter).
+    const order = await this.updateStatus(id, status);
+    for (const event of events) {
+      await publishMessage(event.type, event.payload, event.messageId);
+    }
     return order;
   }
 }
