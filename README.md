@@ -292,11 +292,13 @@ npm run build       # TypeScript -> dist/
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-The production overlay runs the compiled `dist/` output from the multi-stage
-Dockerfile without source bind mounts, and adds the `relay` service. Migrations
-are applied by the image entrypoint on boot. **`JWT_SECRET` is required** —
-export a strong value before `docker compose up` (the compose file refuses to
-start without it).
+The production overlay runs the compiled `dist/` output from the slim
+multi-stage Dockerfile without source bind mounts, and adds the `relay`
+service. Migrations are applied by the one-shot `migrate` service
+(`Dockerfile.migrate`) on boot; app services wait for it to complete.
+**`JWT_SECRET` and `DEMO_TOKEN_PASSWORD` are required** — export strong
+values before `docker compose up` (the compose file refuses to start
+without them).
 
 ## Project structure
 
