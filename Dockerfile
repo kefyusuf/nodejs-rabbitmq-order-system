@@ -1,3 +1,13 @@
+# Slim production image (~250 MB of node_modules, no Prisma CLI):
+# - `prod-deps` installs production dependencies only, with peer deps
+#   (@prisma/client's peers: the prisma CLI and typescript) excluded via
+#   --legacy-peer-deps and install scripts skipped (the root postinstall
+#   `prisma generate` is meaningless in the runner — the compiled client
+#   ships in dist/ from the builder; migrations run in the migrate
+#   service, see Dockerfile.migrate).
+# - The runner stage starts FROM the pristine base image (no global npm
+#   upgrade layer, no npm cache) and COPYs with --chown, avoiding the
+#   ~450 MB copy-up layer a `chown -R` would create.
 FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
 WORKDIR /app
 # Standardize on npm 11 (the version that generates the lockfile): npm 10
@@ -12,8 +22,7 @@ COPY package.json package-lock.json* ./
 # config present — without these the install (and the whole build) fails.
 COPY prisma ./prisma
 COPY prisma.config.ts ./prisma.config.ts
-# Reproducible install from the lockfile (never float on `npm install`).
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
@@ -21,24 +30,24 @@ COPY . .
 RUN npx prisma generate
 RUN npm run build
 
-FROM base AS runner
+FROM base AS prod-deps
+COPY package.json package-lock.json* ./
+RUN --mount=type=cache,target=/root/.npm \
+  npm ci --omit=dev --legacy-peer-deps --ignore-scripts
+
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS runner
+WORKDIR /app
 ENV NODE_ENV=production
 # tini as PID 1: forwards signals to the app (graceful shutdown) and reaps
 # zombies — a bare `node` PID 1 does neither reliably.
-RUN apk add --no-cache tini
-COPY package.json package-lock.json* ./
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
-# Install only production dependencies (prisma is a runtime dep so migrations
-# still work via the entrypoint). This keeps dev tooling out of the image.
-RUN npm ci --omit=dev \
-  && npx prisma generate
-COPY --from=builder /app/dist ./dist
-COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh \
+RUN apk add --no-cache tini \
   && addgroup -S nodejs \
-  && adduser -S nodejs -G nodejs \
-  && chown -R nodejs:nodejs /app /entrypoint.sh
+  && adduser -S nodejs -G nodejs
+COPY --from=prod-deps --chown=nodejs:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
+COPY --chown=nodejs:nodejs package.json ./
+COPY --from=builder --chown=nodejs:nodejs /app/prisma ./prisma
+COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
 
 USER nodejs
 EXPOSE 3000

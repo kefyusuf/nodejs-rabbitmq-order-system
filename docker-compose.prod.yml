@@ -3,6 +3,20 @@
 # Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 services:
+  # One-shot: applies Prisma migrations, then exits. App services wait for
+  # successful completion instead of racing `migrate deploy` on every boot.
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.migrate
+    container_name: orders-migrate
+    environment:
+      DATABASE_URL: postgresql://orders_app:orders_app@postgres:5432/orders?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
   api:
     build:
       context: .
@@ -34,6 +48,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://localhost:3000/health || exit 1']
       interval: 10s
@@ -57,6 +73,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   notification:
@@ -73,13 +91,16 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   relay:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: orders-relay
+    # No container_name here: it cannot be combined with deploy.replicas
+    # (names must be unique per replica) — compose generates relay-1/-2.
     command: ['node', 'dist/outbox-relay/index.js']
     environment:
       NODE_ENV: production
@@ -91,6 +112,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     # Run multiple replicas for throughput: `docker compose up -d --scale relay=N`,
     # or set a replica count here for Swarm / orchestrator deployments.
     deploy:
@@ -113,4 +136,6 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped

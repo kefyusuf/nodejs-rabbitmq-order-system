@@ -44,6 +44,19 @@ services:
       timeout: 5s
       retries: 10
 
+  # One-shot: applies Prisma migrations, then exits (see prod overlay).
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.migrate
+    container_name: orders-migrate
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/orders?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
   api:
     build:
       context: .
@@ -69,6 +82,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   worker:
@@ -87,6 +102,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   notification:
@@ -103,6 +120,8 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   relay:
@@ -121,6 +140,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   inventory:
@@ -139,6 +160,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:
