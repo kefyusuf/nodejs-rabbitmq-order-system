@@ -17,6 +17,7 @@
     "dev:notification": "tsx watch src/notification-worker/index.ts",
     "dev:inventory": "tsx watch src/inventory-worker/index.ts",
     "build": "tsc",
+    "typecheck": "tsc --noEmit",
     "postinstall": "prisma generate",
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
@@ -53,7 +54,8 @@
   },
   "overrides": {
     "deepmerge-ts": "^8.0.0",
-    "mysql2": "^3.24.4"
+    "mysql2": "^3.24.4",
+    "effect": "^3.22.6"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
@@ -81,7 +83,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@7.0.2",
     "@types/node": "^26.6.11",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
