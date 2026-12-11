@@ -3,48 +3,62 @@ import { z } from 'zod';
 
 loadEnv();
 
-const envSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'production', 'test'])
-    .default('development'),
-  PORT: z.coerce.number().default(3000),
-  DATABASE_URL: z.string().min(1),
-  RABBITMQ_URL: z.string().min(1),
-  RABBITMQ_EXCHANGE: z.string().default('orders'),
-  STORE: z.enum(['in-memory', 'redis', 'postgres']).default('postgres'),
-  REDIS_URL: z.string().default('redis://localhost:6379'),
-  // Hero: JWT auth + optional OpenTelemetry export.
-  JWT_SECRET: z.string().min(1).default('dev-insecure-change-me'),
-  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().optional(),
-  // Optional, comma-separated allow-list for browser (CORS) clients. When unset
-  // no origins are allowed (API-only).
-  CORS_ORIGIN: z.string().optional(),
-  // Hero: real email delivery behind the notification worker.
-  // `console` logs the message without sending (default, dev/demo).
-  // `smtp` sends via a generic SMTP server; `resend` via Resend's SMTP relay.
-  MAIL_MODE: z.enum(['console', 'smtp', 'resend']).default('console'),
-  MAIL_FROM: z.string().default('orders@example.com'),
-  MAIL_TO: z.string().default('customer@example.com'),
-  SMTP_HOST: z.string().optional(),
-  SMTP_PORT: z.coerce.number().default(587),
-  SMTP_SECURE: z.coerce.boolean().default(false),
-  SMTP_USER: z.string().optional(),
-  SMTP_PASS: z.string().optional(),
-  RESEND_API_KEY: z.string().optional(),
-});
-
-export const env = envSchema
+export const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'production', 'test'])
+      .default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    DATABASE_URL: z.url(),
+    RABBITMQ_URL: z.url(),
+    RABBITMQ_EXCHANGE: z.string().trim().min(1).default('orders'),
+    STORE: z.enum(['in-memory', 'redis', 'postgres']).default('postgres'),
+    REDIS_URL: z.url().default('redis://localhost:6379'),
+    // Hero: JWT auth + optional OpenTelemetry export.
+    JWT_SECRET: z.string().min(1).default('dev-insecure-change-me'),
+    OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
+    // Optional, comma-separated allow-list for browser (CORS) clients. When unset
+    // no origins are allowed (API-only).
+    CORS_ORIGIN: z.string().optional(),
+    // Hero: real email delivery behind the notification worker.
+    // `console` logs the message without sending (default, dev/demo).
+    // `smtp` sends via a generic SMTP server; `resend` via Resend's SMTP relay.
+    MAIL_MODE: z.enum(['console', 'smtp', 'resend']).default('console'),
+    MAIL_FROM: z.email().default('orders@example.com'),
+    MAIL_TO: z.email().default('customer@example.com'),
+    SMTP_HOST: z.string().optional(),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    // Parse "true"/"false" explicitly: z.coerce.boolean() would turn the
+    // string "false" into true (Boolean("false") === true).
+    SMTP_SECURE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASS: z.string().optional(),
+    RESEND_API_KEY: z.string().optional(),
+  })
   .superRefine((value, ctx) => {
-    if (
-      value.NODE_ENV === 'production' &&
-      value.JWT_SECRET === 'dev-insecure-change-me'
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['JWT_SECRET'],
-        message:
-          'JWT_SECRET must be set to a strong value when NODE_ENV is "production"',
-      });
+    if (value.NODE_ENV === 'production') {
+      if (
+        value.JWT_SECRET === 'dev-insecure-change-me' ||
+        value.JWT_SECRET.length < 32
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_SECRET'],
+          message:
+            'JWT_SECRET must be at least 32 characters when NODE_ENV is "production"',
+        });
+      }
+      if (value.STORE !== 'postgres') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['STORE'],
+          message:
+            'STORE must be "postgres" when NODE_ENV is "production" (in-memory/redis adapters are for development tiers)',
+        });
+      }
     }
     if (value.MAIL_MODE === 'smtp' && !value.SMTP_HOST) {
       ctx.addIssue({
@@ -60,5 +74,6 @@ export const env = envSchema
         message: 'RESEND_API_KEY is required when MAIL_MODE is "resend"',
       });
     }
-  })
-  .parse(process.env);
+  });
+
+export const env = envSchema.parse(process.env);

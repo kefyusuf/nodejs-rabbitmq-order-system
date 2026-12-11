@@ -1,5 +1,6 @@
 import { Prisma, type InventoryItem } from '../../generated/prisma/client';
 import { prisma } from '../db/prisma';
+import { logger } from '../observability/logger';
 import { OrderItem } from '../types/order';
 
 export class InsufficientStockError extends Error {
@@ -33,11 +34,23 @@ const SEED_PRODUCTS = [
   { sku: 'prod-3', name: 'Mouse', available: 200 },
 ];
 
+/**
+ * Collapse order lines per SKU before stock checks/updates. Without this,
+ * duplicate lines for the same product (e.g. 6 + 6 against 10 available)
+ * each pass the availability check against the same snapshot and oversell.
+ */
+export function aggregateLines(items: OrderItem[]): Line[] {
+  const bySku = new Map<string, number>();
+  for (const item of items) {
+    bySku.set(item.productId, (bySku.get(item.productId) ?? 0) + item.quantity);
+  }
+  return [...bySku.entries()]
+    .map(([sku, quantity]) => ({ sku, quantity }))
+    .sort((a, b) => a.sku.localeCompare(b.sku));
+}
+
 function toLines(items: OrderItem[]): Line[] {
-  return items.map((item) => ({
-    sku: item.productId,
-    quantity: item.quantity,
-  }));
+  return aggregateLines(items);
 }
 
 export const inventoryRepository = {
@@ -51,7 +64,7 @@ export const inventoryRepository = {
       return;
     }
     await prisma.inventoryItem.createMany({ data: SEED_PRODUCTS });
-    console.log(`Seeded ${SEED_PRODUCTS.length} inventory items`);
+    logger.info({ count: SEED_PRODUCTS.length }, 'Seeded inventory items');
   },
 
   /**

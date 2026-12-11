@@ -11,7 +11,8 @@ import { republishForRetry } from '../shared/messaging/publisher';
 import { logger } from '../shared/observability/logger';
 import { initTracing } from '../shared/observability/tracing';
 import { registerFaultHandlers } from '../shared/process/process';
-import { OrderProcessedEvent } from '../shared/types/order';
+import { ZodError } from 'zod';
+import { orderProcessedEventSchema } from '../shared/types/order';
 import { handleOrderProcessed } from './handlers/order-processed.handler';
 
 registerFaultHandlers();
@@ -34,22 +35,28 @@ async function processMessage(
 
   const messageId = getMessageId(message);
 
-  // Idempotency: at-least-once delivery must not send duplicate emails.
-  if (await isAlreadyProcessed(messageId)) {
-    channel.ack(message);
-    return;
-  }
-
   try {
-    const event = JSON.parse(message.content.toString()) as OrderProcessedEvent;
+    // Idempotency: at-least-once delivery must not send duplicate emails.
+    if (await isAlreadyProcessed(messageId)) {
+      channel.ack(message);
+      return;
+    }
+
+    const event = orderProcessedEventSchema.parse(
+      JSON.parse(message.content.toString()),
+    );
     await handleOrderProcessed(event);
     await markProcessed(messageId, QUEUES.ORDER_NOTIFICATIONS);
     channel.ack(message);
   } catch (error) {
-    // Malformed events are dropped; transient mail failures are retried.
-    if (error instanceof SyntaxError) {
-      logger.error({ err: error }, 'Dropping unprocessable notification event');
-      channel.ack(message);
+    // Malformed events dead-letter for inspection (not silently dropped);
+    // transient mail failures are retried.
+    if (error instanceof SyntaxError || error instanceof ZodError) {
+      logger.error(
+        { err: error },
+        `Malformed notification event, dead-lettering to ${QUEUES.ORDER_NOTIFICATIONS_DLQ}`,
+      );
+      channel.nack(message, false, false);
       return;
     }
 

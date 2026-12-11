@@ -3,6 +3,13 @@ import { calculateOrderTotal } from '../domain/order';
 import { CreateOrderInput, OrderStatus } from '../types/order';
 import { OrderRecord, OrderStore } from './OrderStore';
 
+function clone(order: OrderRecord): OrderRecord {
+  return {
+    ...order,
+    items: order.items.map((item) => ({ ...item })),
+  };
+}
+
 /**
  * Lightweight store for the single-process beginner tier and unit tests.
  * Not shared across processes — in beginner, api + worker run in one Node
@@ -22,18 +29,20 @@ export class InMemoryOrderStore implements OrderStore {
       createdAt: now,
       updatedAt: now,
     };
-    this.orders.set(order.id, order);
-    return order;
+    this.orders.set(order.id, clone(order));
+    return clone(order);
   }
 
   async findById(id: string): Promise<OrderRecord | null> {
-    return this.orders.get(id) ?? null;
+    const found = this.orders.get(id);
+    return found ? clone(found) : null;
   }
 
-  async findAll(): Promise<OrderRecord[]> {
-    return Array.from(this.orders.values()).sort(
-      (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
-    );
+  async findAll(limit = 100, offset = 0): Promise<OrderRecord[]> {
+    return Array.from(this.orders.values())
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(offset, offset + limit)
+      .map(clone);
   }
 
   async updateStatus(id: string, status: OrderStatus): Promise<OrderRecord> {
@@ -43,6 +52,6 @@ export class InMemoryOrderStore implements OrderStore {
     }
     order.status = status;
     order.updatedAt = new Date();
-    return order;
+    return clone(order);
   }
 }

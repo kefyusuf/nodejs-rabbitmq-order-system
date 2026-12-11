@@ -178,11 +178,3 @@ export async function closeMessaging(): Promise<void> {
     }
   }
 }
-
-// Liveness/readiness signal: true once the channel has been asserted and is
-// still open. Lets the API report whether it can actually reach the broker.
-export function isMessagingConnected(): boolean {
-  return (
-    channel !== null && !(channel as unknown as { closed: boolean }).closed
-  );
-}

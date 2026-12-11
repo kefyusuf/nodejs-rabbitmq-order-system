@@ -3,7 +3,7 @@ import { inventoryRepository } from '../../shared/repositories/inventory.reposit
 import { inventoryItemsReadTotal } from '../../shared/observability/metrics';
 
 export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
-  // Read model: current stock levels. Public, like GET /orders.
+  // Read model: current stock levels. Public by design (no auth) — see README.
   app.get('/inventory', async (_request, reply) => {
     const items = await inventoryRepository.list();
     inventoryItemsReadTotal.inc();

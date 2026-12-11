@@ -11,6 +11,7 @@ import {
   InventoryReservedEvent,
   OrderCreatedEvent,
 } from '../../shared/types/order';
+import { logger } from '../../shared/observability/logger';
 import { trace } from '@opentelemetry/api';
 
 const tracer = trace.getTracer('inventory-worker');
@@ -41,7 +42,7 @@ export async function handleOrderCreated(
         reserved,
         `inventory.reserved:${event.orderId}`,
       );
-      console.log(`Reserved stock for order ${event.orderId}`);
+      logger.info({ orderId: event.orderId }, 'Reserved stock for order');
     } catch (error) {
       const isBusinessFailure =
         error instanceof InsufficientStockError ||
@@ -63,8 +64,9 @@ export async function handleOrderCreated(
         failed,
         `inventory.reservation.failed:${event.orderId}`,
       );
-      console.warn(
-        `Stock reservation failed for order ${event.orderId}: ${reason}`,
+      logger.warn(
+        { orderId: event.orderId, reason },
+        'Stock reservation failed for order',
       );
     } finally {
       span.end();
@@ -77,5 +79,5 @@ export async function handleRelease(
   event: InventoryReleaseEvent,
 ): Promise<void> {
   await inventoryRepository.release(event.orderId, event.items);
-  console.log(`Released stock for order ${event.orderId}`);
+  logger.info({ orderId: event.orderId }, 'Released stock for order');
 }

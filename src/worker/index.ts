@@ -1,4 +1,5 @@
 import { Channel, ConsumeMessage } from 'amqplib';
+import { ZodError } from 'zod';
 import { disconnectPrisma } from '../shared/db/prisma';
 import { closeMessaging, getChannel } from '../shared/messaging/connection';
 import {
@@ -20,8 +21,8 @@ import { logger } from '../shared/observability/logger';
 import { initTracing } from '../shared/observability/tracing';
 import { registerFaultHandlers } from '../shared/process/process';
 import {
-  InventoryReservedEvent,
-  InventoryReservationFailedEvent,
+  inventoryReservationFailedEventSchema,
+  inventoryReservedEventSchema,
 } from '../shared/types/order';
 import {
   handleInventoryFailed,
@@ -38,6 +39,11 @@ function getRetryCount(message: ConsumeMessage): number {
   return typeof value === 'number' ? value : 0;
 }
 
+function isPoison(error: unknown): boolean {
+  // Malformed JSON / schema-invalid payloads will never succeed on retry.
+  return error instanceof SyntaxError || error instanceof ZodError;
+}
+
 async function processMessage(
   channel: Channel,
   message: ConsumeMessage | null,
@@ -47,28 +53,44 @@ async function processMessage(
   }
 
   const messageId = getMessageId(message);
+  // Discriminate on the AMQP `type` property (set at publish time and
+  // preserved across retry dead-lettering). `fields.routingKey` is only a
+  // fallback for messages published before `type` was stamped: after a
+  // retry hop it holds the retry queue's dead-letter routing key instead
+  // of the original event type, which used to misroute retried
+  // reservation-failed events into the reserved handler.
+  const eventType = message.properties.type ?? message.fields.routingKey;
 
-  // Idempotency: skip redeliveries that were already processed
-  // (retries after a crash, or reconnects that replay unacked messages).
-  if (await isAlreadyProcessed(messageId)) {
-    channel.ack(message);
+  if (
+    eventType !== ROUTING_KEYS.INVENTORY_RESERVED &&
+    eventType !== ROUTING_KEYS.INVENTORY_RESERVATION_FAILED
+  ) {
+    logger.error(
+      { eventType, messageId },
+      'Unknown event type, dead-lettering message',
+    );
+    channel.nack(message, false, false);
+    orderEventsDeadLetteredTotal.inc();
     return;
   }
 
   try {
-    // The worker reacts to inventory saga events, not order.created directly:
-    // the order is only confirmed after stock has been reserved.
-    if (
-      message.fields.routingKey === ROUTING_KEYS.INVENTORY_RESERVATION_FAILED
-    ) {
-      const event = JSON.parse(
-        message.content.toString(),
-      ) as InventoryReservationFailedEvent;
+    // Idempotency: skip redeliveries that were already processed
+    // (retries after a crash, or reconnects that replay unacked messages).
+    if (await isAlreadyProcessed(messageId)) {
+      channel.ack(message);
+      return;
+    }
+
+    if (eventType === ROUTING_KEYS.INVENTORY_RESERVATION_FAILED) {
+      const event = inventoryReservationFailedEventSchema.parse(
+        JSON.parse(message.content.toString()),
+      );
       await handleInventoryFailed(event);
     } else {
-      const event = JSON.parse(
-        message.content.toString(),
-      ) as InventoryReservedEvent;
+      const event = inventoryReservedEventSchema.parse(
+        JSON.parse(message.content.toString()),
+      );
       await handleInventoryReserved(event);
     }
 
@@ -76,10 +98,20 @@ async function processMessage(
     orderEventsProcessedTotal.inc();
     channel.ack(message);
   } catch (error) {
+    if (isPoison(error)) {
+      logger.error(
+        { err: error, messageId },
+        'Malformed message, dead-lettering to DLQ',
+      );
+      channel.nack(message, false, false);
+      orderEventsDeadLetteredTotal.inc();
+      return;
+    }
+
     const retryCount = getRetryCount(message);
-    console.error(
-      `Failed to process message (retry ${retryCount}/${CONSUMER_SETTINGS.MAX_RETRIES}):`,
-      error,
+    logger.error(
+      { err: error, retryCount },
+      `Failed to process message (retry ${retryCount}/${CONSUMER_SETTINGS.MAX_RETRIES})`,
     );
 
     if (retryCount < CONSUMER_SETTINGS.MAX_RETRIES) {

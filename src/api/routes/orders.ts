@@ -1,10 +1,17 @@
 import { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import { createOrderSchema } from '../../shared/types/order';
 import { orderRepository } from '../../shared/repositories/order.repository';
 import { ordersCreatedTotal } from '../../shared/observability/metrics';
 import { trace } from '@opentelemetry/api';
 
 const tracer = trace.getTracer('order-api');
+
+/** Bounded listing: `GET /orders?limit=100&offset=0` (defaults 100/0, max 1000). */
+export const listOrdersQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(1000).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+});
 
 export async function orderRoutes(app: FastifyInstance): Promise<void> {
   app.post(
@@ -60,8 +67,18 @@ export async function orderRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/orders',
     { preHandler: [app.authenticate] },
-    async (_request, reply) => {
-      const orders = await orderRepository.findAll();
+    async (request, reply) => {
+      const parsed = listOrdersQuerySchema.safeParse(request.query);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: 'Validation failed',
+          details: parsed.error.flatten(),
+        });
+      }
+      const orders = await orderRepository.findAll(
+        parsed.data.limit,
+        parsed.data.offset,
+      );
       return reply.send(orders);
     },
   );
