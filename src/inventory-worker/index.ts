@@ -12,9 +12,10 @@ import { logger } from '../shared/observability/logger';
 import { initTracing } from '../shared/observability/tracing';
 import { registerFaultHandlers } from '../shared/process/process';
 import { inventoryRepository } from '../shared/repositories/inventory.repository';
+import { ZodError } from 'zod';
 import {
-  InventoryReleaseEvent,
-  OrderCreatedEvent,
+  inventoryReleaseEventSchema,
+  orderCreatedEventSchema,
 } from '../shared/types/order';
 import {
   handleOrderCreated,
@@ -41,13 +42,13 @@ async function handleWithRetry(
 ): Promise<void> {
   const messageId = getMessageId(message);
 
-  // Claim only after success so a crash mid-handler does not swallow the message.
-  if (await isAlreadyProcessed(messageId)) {
-    channel.ack(message);
-    return;
-  }
-
   try {
+    // Claim only after success so a crash mid-handler does not swallow the message.
+    if (await isAlreadyProcessed(messageId)) {
+      channel.ack(message);
+      return;
+    }
+
     await run(message.content.toString());
     await markProcessed(messageId, queue);
     channel.ack(message);
@@ -55,7 +56,7 @@ async function handleWithRetry(
     const retryCount = getRetryCount(message);
 
     // Malformed payloads will never succeed — skip retries and DLQ them.
-    if (error instanceof SyntaxError) {
+    if (error instanceof SyntaxError || error instanceof ZodError) {
       logger.error(
         { err: error },
         `Malformed message, dead-lettering to ${dlq}`,
@@ -94,7 +95,7 @@ async function startConsuming(): Promise<void> {
       QUEUES.INVENTORY_RESERVE_RETRY,
       QUEUES.INVENTORY_RESERVE_DLQ,
       async (body) => {
-        const event = JSON.parse(body) as OrderCreatedEvent;
+        const event = orderCreatedEventSchema.parse(JSON.parse(body));
         await handleOrderCreated(event);
       },
     );
@@ -109,7 +110,7 @@ async function startConsuming(): Promise<void> {
       QUEUES.INVENTORY_RELEASE_RETRY,
       QUEUES.INVENTORY_RELEASE_DLQ,
       async (body) => {
-        const event = JSON.parse(body) as InventoryReleaseEvent;
+        const event = inventoryReleaseEventSchema.parse(JSON.parse(body));
         await handleRelease(event);
       },
     );

@@ -180,6 +180,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 ```bash
 curl http://localhost:8080/health
+curl http://localhost:8080/ready          # readiness: database reachable (503 when down)
 curl http://localhost:8080/metrics        # Prometheus scrape endpoint
 ```
 
@@ -189,7 +190,7 @@ curl http://localhost:8080/metrics        # Prometheus scrape endpoint
 curl -X POST http://localhost:8080/auth/token \
   -H "Content-Type: application/json" \
   -d '{"username":"demo"}'
-# => { "token": "<jwt>" }
+# => { "token": "<jwt>", "expiresIn": 3600 }   (tokens expire after 1 hour)
 ```
 
 In this demo the token issuer is open; in production it would exchange real
@@ -215,8 +216,8 @@ after). Within a few seconds the worker sets the status to `CONFIRMED` — or
 ### Query orders
 
 ```bash
-curl -H "Authorization: Bearer <jwt>" http://localhost:8080/orders          # list all
-curl -H "Authorization: Bearer <jwt>" http://localhost:8080/orders/{id}     # single order (404 if unknown)
+curl -H "Authorization: Bearer <jwt>" http://localhost:8080/orders                    # newest first, ?limit=100&offset=0 (max limit 1000)
+curl -H "Authorization: Bearer <jwt>" http://localhost:8080/orders/{id}               # single order (404 if unknown)
 ```
 
 ### Query inventory (read model)

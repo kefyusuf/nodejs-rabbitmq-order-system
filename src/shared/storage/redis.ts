@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import IORedis from 'ioredis';
 import { calculateOrderTotal } from '../domain/order';
 import { CreateOrderInput, OrderStatus } from '../types/order';
@@ -41,7 +42,7 @@ export class RedisOrderStore implements OrderStore {
   async create(input: CreateOrderInput): Promise<OrderRecord> {
     const now = new Date();
     const order: OrderRecord = {
-      id: now.getTime().toString(36) + Math.random().toString(36).slice(2, 8),
+      id: randomUUID(),
       customerName: input.customerName,
       items: input.items,
       totalAmount: calculateOrderTotal(input.items),
@@ -61,8 +62,12 @@ export class RedisOrderStore implements OrderStore {
     return deserialize(raw);
   }
 
-  async findAll(): Promise<OrderRecord[]> {
-    const ids = await this.client.zrevrange(INDEX_KEY, 0, -1);
+  async findAll(limit = 100, offset = 0): Promise<OrderRecord[]> {
+    const ids = await this.client.zrevrange(
+      INDEX_KEY,
+      offset,
+      offset + limit - 1,
+    );
     if (ids.length === 0) return [];
     const raws = await this.client.mget(...ids.map(ORDER_KEY));
     return raws

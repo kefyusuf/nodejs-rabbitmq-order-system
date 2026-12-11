@@ -22,6 +22,7 @@ export interface OrderRecord {
 export interface OrderStore {
   create(input: CreateOrderInput): Promise<OrderRecord>;
   findById(id: string): Promise<OrderRecord | null>;
-  findAll(): Promise<OrderRecord[]>;
+  /** Bounded listing (newest first); adapters must honour limit/offset. */
+  findAll(limit?: number, offset?: number): Promise<OrderRecord[]>;
   updateStatus(id: string, status: OrderStatus): Promise<OrderRecord>;
 }

@@ -5,6 +5,7 @@ import { prisma } from '../shared/db/prisma';
 import { publishMessage } from '../shared/messaging/publisher';
 import { initTracing } from '../shared/observability/tracing';
 import { registerFaultHandlers } from '../shared/process/process';
+import { Prisma } from '../generated/prisma/client';
 
 registerFaultHandlers();
 initTracing('order-outbox-relay');
@@ -24,8 +25,8 @@ async function publishPending(): Promise<void> {
   await getChannel();
 
   const rows = await prisma.$transaction(async (tx) => {
-    const pending = await tx.$queryRawUnsafe<OutboxRow[]>(
-      `SELECT * FROM "Outbox" WHERE "published" = false ORDER BY "createdAt" ASC LIMIT 50 FOR UPDATE SKIP LOCKED`,
+    const pending = await tx.$queryRaw<OutboxRow[]>(
+      Prisma.sql`SELECT * FROM "Outbox" WHERE "published" = false ORDER BY "createdAt" ASC LIMIT 50 FOR UPDATE SKIP LOCKED`,
     );
 
     for (const row of pending) {
@@ -46,20 +47,40 @@ async function publishPending(): Promise<void> {
 }
 
 let timer: NodeJS.Timeout | undefined;
+let inFlight: Promise<void> | null = null;
+
+/**
+ * Single-flight poll: if a tick is still running (slow broker/DB), skip the
+ * next one instead of piling up overlapping transactions that would each
+ * hold FOR UPDATE locks while publishing.
+ */
+async function tick(): Promise<void> {
+  if (inFlight) {
+    return;
+  }
+  inFlight = publishPending()
+    .catch((error) => {
+      logger.error({ err: error }, 'Outbox relay error');
+    })
+    .finally(() => {
+      inFlight = null;
+    });
+  await inFlight;
+}
 
 async function main(): Promise<void> {
   await getChannel();
-  console.log('Outbox relay started');
+  logger.info('Outbox relay started');
   timer = setInterval(() => {
-    void publishPending().catch((error) =>
-      logger.error({ err: error }, 'Outbox relay error'),
-    );
+    void tick();
   }, POLL_INTERVAL_MS);
 }
 
 async function shutdown(signal: string): Promise<void> {
   logger.info(`Received ${signal}, shutting down gracefully...`);
   if (timer) clearInterval(timer);
+  // Drain the in-flight poll so a batch is not abandoned mid-publish.
+  if (inFlight) await inFlight;
   await closeMessaging();
   process.exit(0);
 }

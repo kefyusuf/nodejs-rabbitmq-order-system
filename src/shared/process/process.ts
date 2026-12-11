@@ -1,3 +1,5 @@
+import { logger } from '../observability/logger';
+
 /**
  * Crash-safe defaults: a Node process that hits an uncaught exception or an
  * unhandled promise rejection is in an undefined state, so we log and exit
@@ -5,12 +7,16 @@
  */
 export function registerFaultHandlers(): void {
   process.on('uncaughtException', (error: Error) => {
-    console.error('Uncaught exception, exiting:', error);
+    logger.error({ err: error }, 'Uncaught exception, exiting');
     process.exit(1);
   });
 
   process.on('unhandledRejection', (reason: unknown) => {
-    console.error('Unhandled rejection, exiting:', reason);
+    if (reason instanceof Error) {
+      logger.error({ err: reason }, 'Unhandled rejection, exiting');
+    } else {
+      logger.error({ reason: String(reason) }, 'Unhandled rejection, exiting');
+    }
     process.exit(1);
   });
 }

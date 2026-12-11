@@ -1,5 +1,10 @@
-export const EXCHANGE_NAME = 'orders';
-export const DEAD_LETTER_EXCHANGE_NAME = 'orders.dlx';
+import { env } from '../config/env';
+
+// Sourced from validated env (RABBITMQ_EXCHANGE, default "orders") so the
+// topology follows deployment config instead of a hardcoded name. The DLX
+// name is derived from it to keep the default topology ("orders.dlx").
+export const EXCHANGE_NAME = env.RABBITMQ_EXCHANGE;
+export const DEAD_LETTER_EXCHANGE_NAME = `${EXCHANGE_NAME}.dlx`;
 
 export const ROUTING_KEYS = {
   ORDER_CREATED: 'order.created',

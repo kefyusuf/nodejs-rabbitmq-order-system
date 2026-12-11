@@ -75,9 +75,11 @@ export class PostgresOrderStore implements OrderStore {
     return order ? mapOrder(order) : null;
   }
 
-  async findAll(): Promise<OrderRecord[]> {
+  async findAll(limit = 100, offset = 0): Promise<OrderRecord[]> {
     const orders = await prisma.order.findMany({
       orderBy: { createdAt: 'desc' },
+      take: limit,
+      skip: offset,
     });
     return orders.map(mapOrder);
   }

@@ -1,5 +1,6 @@
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../config/env';
+import { logger } from '../observability/logger';
 
 export interface MailMessage {
   to: string;
@@ -56,13 +57,14 @@ export const mailer = {
     });
 
     if (env.MAIL_MODE === 'console') {
-      // info.message is the serialised RFC822 message (JSON transport).
-      console.log(
-        '[mailer:console] email not sent:',
-        JSON.stringify(info.message),
+      // Log only metadata — not the serialised RFC822 body. The subject
+      // carries the outcome ("confirmed"/"could not be processed").
+      logger.info(
+        { messageId: info.messageId, subject: message.subject },
+        '[mailer:console] email not sent',
       );
     } else {
-      console.log(`[mailer] sent email to ${message.to} (${info.messageId})`);
+      logger.info({ messageId: info.messageId }, 'Email sent');
     }
   },
 };

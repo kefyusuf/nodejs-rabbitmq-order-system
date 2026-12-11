@@ -7,6 +7,7 @@ import { resolveOrderStatus } from '../../shared/domain/order';
 import { orderRepository } from '../../shared/repositories/order.repository';
 import { publishMessage } from '../../shared/messaging/publisher';
 import { ROUTING_KEYS } from '../../shared/messaging/constants';
+import { logger } from '../../shared/observability/logger';
 import { trace } from '@opentelemetry/api';
 
 const PROCESSING_DELAY_MS = 1500;
@@ -28,9 +29,8 @@ export async function handleInventoryReserved(
   await tracer.startActiveSpan('handleInventoryReserved', async (span) => {
     span.setAttribute('order.id', event.orderId);
     try {
-      console.log(
-        `Processing order ${event.orderId} for ${event.customerName}`,
-      );
+      // Log the order id only — customer names are PII and stay out of logs.
+      logger.info({ orderId: event.orderId }, 'Processing reserved order');
 
       await sleep(PROCESSING_DELAY_MS);
 
@@ -66,7 +66,7 @@ export async function handleInventoryReserved(
         );
       }
 
-      console.log(`Order ${event.orderId} processed with status: ${status}`);
+      logger.info({ orderId: event.orderId, status }, 'Order processed');
     } finally {
       span.end();
     }
@@ -80,7 +80,10 @@ export async function handleInventoryFailed(
   await tracer.startActiveSpan('handleInventoryFailed', async (span) => {
     span.setAttribute('order.id', event.orderId);
     try {
-      console.log(`Order ${event.orderId} failed reservation: ${event.reason}`);
+      logger.warn(
+        { orderId: event.orderId, reason: event.reason },
+        'Order failed reservation',
+      );
 
       await orderRepository.updateStatus(event.orderId, 'FAILED');
 

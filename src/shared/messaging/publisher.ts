@@ -39,6 +39,10 @@ export async function publishMessage(
 
       await publishConfirmed(channel, EXCHANGE_NAME, routingKey, content, {
         contentType: 'application/json',
+        // Event type survives delayed-retry dead-lettering (the routing key
+        // does not: it becomes the retry queue's dead-letter routing key),
+        // so consumers discriminate on `properties.type`, not the field.
+        type: routingKey,
         persistent: true,
         messageId,
       });
