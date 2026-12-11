@@ -59,6 +59,8 @@ services:
       # Local-only secret (must be 32+ chars and not the env default when
       # NODE_ENV=production — enforced by the env schema).
       JWT_SECRET: local-compose-only-jwt-secret-0123456789
+      SERVICE_ROLE: api
+      DEMO_TOKEN_PASSWORD: local-compose-only-password
       # OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     ports:
       - '8080:3000'

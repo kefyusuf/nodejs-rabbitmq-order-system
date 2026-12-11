@@ -188,7 +188,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```bash
 curl http://localhost:8080/health
 curl http://localhost:8080/ready          # readiness: database reachable (503 when down)
-curl http://localhost:8080/metrics        # Prometheus scrape endpoint
+curl http://localhost:8080/metrics        # Prometheus scrape endpoint (Bearer METRICS_TOKEN when set)
 ```
 
 ### Get a token
@@ -200,8 +200,13 @@ curl -X POST http://localhost:8080/auth/token \
 # => { "token": "<jwt>", "expiresIn": 3600 }   (tokens expire after 1 hour)
 ```
 
-In this demo the token issuer is open; in production it would exchange real
-credentials. Requests to `POST /orders` and `GET /orders*` must carry the token:
+In local/demo setups the issuer mints a token for any username. Set
+`DEMO_TOKEN_PASSWORD` and the request must also carry
+`"password": "..."` (401 otherwise); in production (`NODE_ENV=production`
+with `SERVICE_ROLE=api`, as in `docker-compose.prod.yml`) the API refuses to
+boot without a strong `JWT_SECRET` **and** a `DEMO_TOKEN_PASSWORD` — swap
+the demo issuer for real credential verification in actual deployments.
+Requests to `POST /orders` and `GET /orders*` must carry the token:
 
 ```bash
 curl -X POST http://localhost:8080/orders \

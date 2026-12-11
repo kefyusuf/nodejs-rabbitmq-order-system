@@ -17,6 +17,14 @@ services:
       RABBITMQ_EXCHANGE: orders
       # Required: set a strong secret in the environment before deploying.
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set to a strong value}
+      SERVICE_ROLE: api
+      # Required in production: the token issuer refuses to mint tokens
+      # without a password to check (see README "Get a token").
+      DEMO_TOKEN_PASSWORD: ${DEMO_TOKEN_PASSWORD:?DEMO_TOKEN_PASSWORD must be set}
+      # Optional: require this bearer token on GET /metrics.
+      # METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # Optional: set true only behind a trusted reverse proxy.
+      # TRUST_PROXY: 'true'
       # Optional: set to an OTLP HTTP endpoint to export traces.
       # OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     ports:

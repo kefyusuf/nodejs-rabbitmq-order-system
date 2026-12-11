@@ -14,8 +14,23 @@ export const envSchema = z
     RABBITMQ_EXCHANGE: z.string().trim().min(1).default('orders'),
     STORE: z.enum(['in-memory', 'redis', 'postgres']).default('postgres'),
     REDIS_URL: z.url().default('redis://localhost:6379'),
+    // Which process this is. Auth-related production checks below are
+    // scoped to the API: workers never verify JWTs, and requiring the
+    // secret there would crash otherwise-healthy consumers.
+    SERVICE_ROLE: z.string().optional(),
     // Hero: JWT auth + optional OpenTelemetry export.
     JWT_SECRET: z.string().min(1).default('dev-insecure-change-me'),
+    // When set, the demo token issuer requires this password (constant-time
+    // compared). Required in production for the API service — a real
+    // deployment swaps the demo issuer for credential verification.
+    DEMO_TOKEN_PASSWORD: z.string().min(8).optional(),
+    // When set, GET /metrics requires `Authorization: Bearer <token>`.
+    METRICS_TOKEN: z.string().min(1).optional(),
+    // Set true only behind a trusted reverse proxy (rate-limit client IPs).
+    TRUST_PROXY: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
     // Optional, comma-separated allow-list for browser (CORS) clients. When unset
     // no origins are allowed (API-only).
@@ -40,16 +55,26 @@ export const envSchema = z
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === 'production') {
-      if (
-        value.JWT_SECRET === 'dev-insecure-change-me' ||
-        value.JWT_SECRET.length < 32
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['JWT_SECRET'],
-          message:
-            'JWT_SECRET must be at least 32 characters when NODE_ENV is "production"',
-        });
+      if (value.SERVICE_ROLE === 'api') {
+        if (
+          value.JWT_SECRET === 'dev-insecure-change-me' ||
+          value.JWT_SECRET.length < 32
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['JWT_SECRET'],
+            message:
+              'JWT_SECRET must be at least 32 characters when NODE_ENV is "production"',
+          });
+        }
+        if (!value.DEMO_TOKEN_PASSWORD) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['DEMO_TOKEN_PASSWORD'],
+            message:
+              'DEMO_TOKEN_PASSWORD must be set when NODE_ENV is "production" (the demo token issuer must not mint tokens for arbitrary usernames)',
+          });
+        }
       }
       if (value.STORE !== 'postgres') {
         ctx.addIssue({
