@@ -218,6 +218,16 @@ describe('end-to-end order saga (real Postgres + RabbitMQ)', () => {
     const order = await waitStatus(token, created.body.id, 'FAILED');
     expect(order.status).toBe('FAILED');
 
+    // Compensation is eventual: the release event travels worker outbox →
+    // relay → inventory worker, so poll until the stock is actually back.
+    await waitFor(
+      async () => {
+        const inv = await getInventory('prod-2');
+        return inv.reserved === 0 && inv.available === 10;
+      },
+      10000,
+      'stock released',
+    );
     const inv = await getInventory('prod-2');
     expect(inv.reserved).toBe(0);
     expect(inv.available).toBe(10);
