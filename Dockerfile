@@ -11,8 +11,9 @@
 FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS base
 WORKDIR /app
 # Standardize on npm 11 (the version that generates the lockfile): npm 10
-# bundled with node:22-alpine re-resolves typescript-eslint's optional
-# @typescript/native nightly peer and rejects the lockfile on `npm ci`.
+# (bundled with Node 22) re-resolves typescript-eslint's optional
+# @typescript/native nightly peer and rejects the lockfile on `npm ci`, so
+# pin npm 11 explicitly even though the Node 26 base already ships npm 11+.
 # See .github/workflows/ci.yml and engines.npm in package.json.
 RUN npm install --global npm@11
 

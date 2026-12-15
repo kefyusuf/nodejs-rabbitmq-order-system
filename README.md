@@ -249,7 +249,7 @@ curl http://localhost:8080/inventory/prod-1     # single product (404 if unknown
 
 Use Node.js 22.22 or later in the 22.x release line, Node.js 24.x, or Node.js
 26 or later, with **npm ≥ 11** (`npm install --global npm@11` — Node 22
-bundles npm 10, which rejects the lockfile). Node.js 22 is recommended to
+bundles npm 10, which rejects the lockfile). Node.js 26 is recommended to
 match CI and the Docker images. The minimum version covers both Vitest 5
 and the Testcontainers end-to-end test harness.
 

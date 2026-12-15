@@ -4,7 +4,7 @@
 
 - Node.js `^22.22.0 || ^24.0.0 || >=26.0.0` with **npm ≥ 11** (see `engines`
   in `package.json`; Node 22 bundles npm 10, which rejects the lockfile —
-  run `npm install --global npm@11` first). Node 22 LTS is what CI and the
+  run `npm install --global npm@11` first). Node 26 is what CI and the
   Docker images use.
 - Docker (Compose + Testcontainers) for the full stack and e2e tests.
 
