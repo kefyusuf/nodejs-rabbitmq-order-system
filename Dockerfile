@@ -8,7 +8,7 @@
 # - The runner stage starts FROM the pristine base image (no global npm
 #   upgrade layer, no npm cache) and COPYs with --chown, avoiding the
 #   ~450 MB copy-up layer a `chown -R` would create.
-FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS base
 WORKDIR /app
 # Standardize on npm 11 (the version that generates the lockfile): npm 10
 # bundled with node:22-alpine re-resolves typescript-eslint's optional
@@ -35,7 +35,7 @@ COPY package.json package-lock.json* ./
 RUN --mount=type=cache,target=/root/.npm \
   npm ci --omit=dev --legacy-peer-deps --ignore-scripts
 
-FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS runner
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 # tini as PID 1: forwards signals to the app (graceful shutdown) and reaps
